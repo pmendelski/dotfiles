@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Tmux pane picker for AI assistant CLIs (Claude Code, Gemini CLI).
+# Tmux pane picker for AI assistant CLIs (Claude Code, Antigravity CLI).
 # [WAIT] marks panes awaiting permission/confirmation; they are listed first.
 # Within each tier panes sort by most recent activity (newest first).
 # Claude state is read from Claude Code's own session files
 # (~/.claude/sessions/<pid>.json: status busy|idle|waiting, statusUpdatedAt),
-# joined to panes by PID. Panes without one (Gemini, or no jq) fall back to
-# scraping the screen and #{window_activity}, which moves on every repaint.
+# joined to panes by PID. Panes without one (Antigravity has no such state
+# source; or no jq) fall back to scraping the screen and #{window_activity},
+# which moves on every repaint.
 # Designed to run inside a tmux display-popup.
 #
 # --list-recent Output display TAB target lines, sorted by recency.
@@ -63,8 +64,8 @@ _collect_panes() {
       # whose path merely contains "claude" cannot claim the pane.
       for (pid in status_of) if (pid in cmd) emit(pid, "claude", status_of[pid], ts_of[pid])
       for (pid in cmd) {
-        if (cmd[pid] !~ /claude|gemini/) continue
-        emit(pid, (cmd[pid] ~ /claude/) ? "claude" : "gemini", "", "")
+        if (cmd[pid] ~ /claude/) emit(pid, "claude", "", "")
+        else if (cmd[pid] ~ /(^|\/)agy$/) emit(pid, "agy", "", "")
       }
     }
   ')
@@ -73,8 +74,8 @@ _collect_panes() {
 
   now=$(date +%s)
   pat_claude='allow once|allow always|\(Y\)es|\(N\)o|↑↓ to move|❯ [0-9. ]*Yes|❯ [0-9. ]*No'
-  pat_gemini='\[Y/n\]|\[y/N\]|\[y/n\]|Do you want to proceed|Press y to'
-  while IFS='|' read -r target display_info activity_time _ ai_state ai_ts; do
+  pat_agy='Requesting permission for:|Run this command\?|↑/↓ Navigate'
+  while IFS='|' read -r target display_info activity_time ai ai_state ai_ts; do
     [ -n "$target" ] || continue
 
     priority=1
@@ -85,7 +86,9 @@ _collect_panes() {
       *)
         badge="       "
         content=$(tmux capture-pane -t "$target" -p 2>/dev/null) || continue
-        if printf '%s' "$content" | tail -10 | grep -qE "${pat_claude}|${pat_gemini}"; then
+        pat=$pat_claude
+        [ "$ai" = "agy" ] && pat=$pat_agy
+        if printf '%s' "$content" | tail -10 | grep -qE "$pat"; then
           priority=0
           badge="[WAIT] "
         fi
