@@ -14,24 +14,31 @@ RED=$'\033[31m'
 VIOLET=$'\033[38;5;147m'
 GREY=$'\033[38;5;245m'
 
-# Color a percentage: green <60, yellow <85, orange <95, red >=95
-color_pct() {
-  local pct=$1 r
-  r=$(printf '%.0f' "$pct")
-  if   [ "$r" -ge 95 ]; then printf '%s%s%%%s' "$RED"    "$r" "$RESET"
-  elif [ "$r" -ge 85 ]; then printf '%s%s%%%s' "$ORANGE"  "$r" "$RESET"
-  elif [ "$r" -ge 60 ]; then printf '%s%s%%%s' "$YELLOW"  "$r" "$RESET"
-  else                       printf '%s%s%%%s' "$GREEN"   "$r" "$RESET"
+# Color escape for a percentage: green <60, yellow <85, orange <95, red >=95
+pct_color() {
+  local r
+  r=$(printf '%.0f' "$1")
+  if   [ "$r" -ge 95 ]; then printf '%s' "$RED"
+  elif [ "$r" -ge 85 ]; then printf '%s' "$ORANGE"
+  elif [ "$r" -ge 60 ]; then printf '%s' "$YELLOW"
+  else                       printf '%s' "$GREEN"
   fi
 }
 
-# Format a Unix epoch as local HH:MM; empty for junk or already-past times.
+color_pct() {
+  printf '%s%.0f%%%s' "$(pct_color "$1")" "$1" "$RESET"
+}
+
+# Format a Unix epoch as local HH:MM, prefixed with DD.MM when more than 24h
+# away; empty for junk or already-past times.
 reset_time() {
-  local epoch=$1
+  local epoch=$1 now fmt=+%H:%M
   case "$epoch" in '' | *[!0-9]*) return 0 ;; esac
-  [ "$epoch" -gt "$(date +%s)" ] || return 0
+  now=$(date +%s)
+  [ "$epoch" -gt "$now" ] || return 0
+  [ $((epoch - now)) -gt 86400 ] && fmt=+%d.%mT%H:%M
   # BSD date uses -r for epoch, GNU date uses -d @epoch (and -r for files)
-  date -r "$epoch" +%H:%M 2>/dev/null || date -d "@$epoch" +%H:%M 2>/dev/null
+  date -r "$epoch" "$fmt" 2>/dev/null || date -d "@$epoch" "$fmt" 2>/dev/null
 }
 
 # ---------------------------------------------------------------------------
@@ -79,6 +86,65 @@ append_right() {
 }
 [ -n "$five_pct" ] && append_right "5h"  "$five_stale" "$five_pct" "$five_reset"
 [ -n "$week_pct" ] && append_right "7d"  "$week_stale" "$week_pct" "$week_reset"
+
+# Paid credits (claude.ai extra usage) against the spend cap. Shown only while
+# a plan window is exhausted, i.e. while requests are billed to credits.
+# Claude Code doesn't pass this to the statusline, so it comes from the
+# undocumented OAuth usage endpoint (the one /usage uses), refreshed in the
+# background at most every 5 minutes; renders only ever read the cache.
+credits_file="$cache_dir/statusline-credits"
+
+# Claude Code OAuth access token: macOS Keychain, else the credentials file.
+oauth_token() {
+  local creds="" file="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json"
+  command -v security >/dev/null 2>&1 \
+    && creds=$(security find-generic-password -s 'Claude Code-credentials' -w 2>/dev/null)
+  [ -z "$creds" ] && [ -r "$file" ] && creds=$(cat "$file")
+  printf '%s' "$creds" | jq -r '.claudeAiOauth.accessToken // empty' 2>/dev/null
+}
+
+# Cache the spend as "used|limit|exponent|currency|percent" (minor units).
+# Token goes via stdin (-H @-) so it never shows up in the process list.
+refresh_credits() {
+  local token
+  token=$(oauth_token)
+  [ -n "$token" ] || return 0
+  printf 'Authorization: Bearer %s\n' "$token" \
+    | curl -sf --max-time 5 -H @- -H 'anthropic-beta: oauth-2025-04-20' \
+        https://api.anthropic.com/api/oauth/usage \
+    | jq -r '.spend | select(.enabled == true)
+        | [.used.amount_minor, .limit.amount_minor, .used.exponent, .used.currency, .percent]
+        | map(. // "" | tostring) | join("|")' > "$credits_file.tmp" 2>/dev/null \
+    && mv "$credits_file.tmp" "$credits_file"
+}
+
+if awk -v a="${five_pct:-0}" -v b="${week_pct:-0}" 'BEGIN { exit !(a >= 100 || b >= 100) }'; then
+  if [ -z "$(find "$credits_file" -mmin -5 2>/dev/null)" ]; then
+    # touch doubles as a lock: no parallel refreshes while one is in flight.
+    # Detach stdio so Claude Code doesn't wait on the background job.
+    mkdir -p "$cache_dir" 2>/dev/null && touch "$credits_file" 2>/dev/null
+    refresh_credits </dev/null >/dev/null 2>&1 &
+  fi
+  # "|" not tab: IFS whitespace would collapse empty fields and shift the rest.
+  IFS='|' read -r cr_used cr_limit cr_exp cr_cur cr_pct 2>/dev/null < "$credits_file"
+  if [ -n "$cr_used" ] && [ -n "$cr_limit" ]; then
+    case "$cr_cur" in
+      EUR) cr_sym="€" ;; USD) cr_sym="\$" ;; GBP) cr_sym="£" ;; *) cr_sym="${cr_cur} " ;;
+    esac
+    # Minor units -> major; the cap drops its decimals when whole (€20, not €20.00)
+    cr_text=$(awk -v u="$cr_used" -v l="$cr_limit" -v e="${cr_exp:-2}" -v s="$cr_sym" 'BEGIN {
+      d = 10 ^ e
+      printf "%s%.*f/", s, e, u / d
+      if (l % d == 0) printf "%s%d", s, l / d; else printf "%s%.*f", s, e, l / d
+    }')
+    [ -n "$right" ] && right="${right} "
+    right="${right}${GREY}cr:${RESET}$(pct_color "${cr_pct:-0}")${cr_text%/*}${GREY}/${cr_text#*/}${RESET}"
+  fi
+fi
+# Separate session info (ctx, model) from account usage with the same " - "
+# used between the left and right sides. append_right adds a plain space
+# after a non-empty $right, so the separator goes in without its own spaces.
+[ -n "$ctx_pct" ] && [ -n "$right" ] && right="${right}${DIM} -${RESET}"
 [ -n "$ctx_pct"  ] && append_right "ctx" ""             "$ctx_pct"
 [ -n "$model"    ] && { [ -n "$right" ] && right="${right} "; right="${right}${GREY}${model}${RESET}"; }
 

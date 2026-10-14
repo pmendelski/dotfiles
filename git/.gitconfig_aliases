@@ -447,8 +447,8 @@
     # Check if any file in repo has whitespace errors
     check-whitespaces = !git diff-tree --check $(git hash-object -t tree /dev/null) HEAD
     # Github aliases
-    github-fetch-pr = "!bash -c 'git fetch origin pull/$0/head:pr/$0'"
-    github-pr = "!bash -c 'git github-fetch-pr $0 && git checkout pr/$0 && git pull'"
+    github-fetch-pr = "!bash -c 'git fetch origin pull/$0/head:pr-$0'"
+    github-pr = "!bash -c 'git github-fetch-pr $0 && git checkout pr-$0 && git pull'"
   # Worktrees
     wt-create = "!f() { \
         if [ \"$#\" -lt 1 ]; then echo 'Usage: git wt-create <feature-name>'; exit 1; fi; \

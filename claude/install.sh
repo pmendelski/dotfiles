@@ -45,6 +45,7 @@ linkDir() {
 }
 
 linkFile "settings.json"
+linkFile "CLAUDE.md"
 linkDir "hooks"
 linkDir "commands"
 

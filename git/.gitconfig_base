@@ -12,6 +12,13 @@
 [commit]
   gpgsign = true
 
+[gpg]
+  # Sign with SSH keys held by ssh-agent - no pinentry, works in non-interactive shells
+  # Setup per key: ssh-setup-git-signing <key-name> [gitconfig-file]
+  format = ssh
+[gpg "ssh"]
+  allowedSignersFile = ~/.ssh/allowed_signers
+
 [apply]
   whitespace = nowarn
 

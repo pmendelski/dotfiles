@@ -1,11 +1,52 @@
 #!/usr/bin/env bash
 
+# Load SSH keys whose passphrases are stored in macOS Keychain.
+# Uses Apple's ssh-add explicitly - Homebrew's openssh has no Keychain support.
+if [[ "$OSTYPE" == darwin* ]] && [ -n "$SSH_AUTH_SOCK" ] && [ -x /usr/bin/ssh-add ]; then
+  /usr/bin/ssh-add --apple-load-keychain -q 2>/dev/null
+fi
+
 ssh-generate-default-key() {
   local -r email="${1:?Expected email}"
   ssh-keygen -t ed25519 -C "$email"
   eval "$(ssh-agent -s)"
   ssh-add ~/.ssh/id_ed25519
-  git config --global user.signingkey "$(gpg-default-key-id)"
+  ssh-setup-git-signing id_ed25519
+}
+
+# Store key passphrase in macOS Keychain, so the key is loaded on every shell start
+ssh-keychain-add() {
+  local -r key="${1:?Expected key name}"
+  if [ -x /usr/bin/ssh-add ] && [[ "$OSTYPE" == darwin* ]]; then
+    /usr/bin/ssh-add --apple-use-keychain "$HOME/.ssh/$key"
+  else
+    ssh-add "$HOME/.ssh/$key"
+  fi
+}
+
+# Use SSH key to sign git commits (gpg.format=ssh in .gitconfig_base)
+ssh-setup-git-signing() {
+  local -r key="${1:-id_ed25519}"
+  local -r config="${2:-$HOME/.gitconfig}"
+  local -r pub="$HOME/.ssh/$key.pub"
+  local -r signers="$HOME/.ssh/allowed_signers"
+  local email blob
+  if [ ! -f "$pub" ]; then
+    echo "Missing public key: $pub" >&2
+    return 1
+  fi
+  git config --file "$config" user.signingkey "$pub"
+  email="$(git config --file "$config" user.email)"
+  blob="$(awk '{print $2}' "$pub")"
+  if [ -n "$email" ] && ! grep -qF "$blob" "$signers" 2>/dev/null; then
+    echo "$email $(awk '{print $1, $2}' "$pub")" >>"$signers"
+  fi
+  ssh-keychain-add "$key"
+  clipcopy "$pub"
+  echo "Signing key set in: $config"
+  echo "Public key copied. Register it on: https://github.com/settings/ssh/new"
+  echo "  - Key type: Signing Key (NOT Authentication Key - same key must be added separately)"
+  echo "  - Use the GitHub account that matches: $email"
 }
 
 ssh-show-default-key() {

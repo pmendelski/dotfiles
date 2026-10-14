@@ -15,7 +15,7 @@
 # [user]
 #   email = <email>
 #   name = <name>
-#   signingkey = <8-digit-gpg-key-id>
+#   signingkey = ~/.ssh/id_personal.pub  # ssh-setup-git-signing id_personal ~/.gitconfig_personal
 # [url "github-personal"]
 #   insteadOf = git@github.com
 #

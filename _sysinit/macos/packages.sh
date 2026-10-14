@@ -50,7 +50,6 @@ brew install bash-completion2
 brew install fd
 brew install ripgrep
 brew install bat
-brew install lazygit
 brew install htop
 brew install shellcheck
 brew install zoxide
@@ -66,6 +65,8 @@ brew install fzf
 brew install git
 brew install git-delta
 brew install git-lfs
+brew install git-crypt
+brew install lazygit
 # Disable credential helper to enable multi-accounts
 # https://stackoverflow.com/questions/11067818
 git config --system --unset credential.helper
@@ -242,7 +243,7 @@ if [ ! -f ~/.ssh/config ]; then
   if command -v pbcopy &>/dev/null; then
     pbcopy <~/.ssh/id_ed25519.pub
     echo "New SSH key is in the clipboard. Register the key on https://github.com/settings/keys"
-    echo "Remember to generate GPG key with: gpg-generate-key-for-github"
+    echo "Remember to setup commit signing with: ssh-setup-git-signing id_ed25519"
   fi
 fi
 
@@ -253,8 +254,9 @@ echo "Git"
 echo "- Register SSH key in github:"
 echo "  - cat ~/.ssh/id_ed25519.pub | pbcopy"
 echo "  - Go to: https://github.com/settings/keys"
-echo "- Generate gpg key"
-echo "  - gpg-generate-key-for-github"
+echo "- Setup commit signing (stores passphrase in Keychain, copies key)"
+echo "  - ssh-setup-git-signing id_ed25519"
+echo "  - Register as Signing Key: https://github.com/settings/ssh/new"
 echo ""
 echo "AppStore"
 echo "- Login to App Store and install apps"

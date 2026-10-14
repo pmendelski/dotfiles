@@ -34,8 +34,6 @@ if [ ! -f ~/.ssh/config ]; then
   if command -v xclip &>/dev/null; then
     xclip -selection clipboard <~/.ssh/id_ed25519.pub
     echo "New SSH key is in the clipboard. Register the key on https://github.com/settings/keys"
-    echo "Remember to generate GPG key with one of following commands:"
-    echo "  gpg --default-new-key-algo rsa4096 --gen-key"
-    echo "  gpg --armor --export | xclip -selection clipboard"
+    echo "Remember to setup commit signing with: ssh-setup-git-signing id_ed25519"
   fi
 fi

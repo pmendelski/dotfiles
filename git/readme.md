@@ -1,5 +1,25 @@
 # Git Aliases
 
+## Commit signing
+
+Commits are signed with SSH keys (`gpg.format = ssh` in `.gitconfig_base`), not GPG.
+SSH keys live in ssh-agent, so signing works without a passphrase prompt - also in
+non-interactive shells (Claude Code, IDEs, cron), where GPG's pinentry fails.
+
+Setup per key (once per machine, per GitHub account):
+
+```sh
+ssh-setup-git-signing id_ed25519                          # default account, ~/.gitconfig
+ssh-setup-git-signing id_work ~/.gitconfig_work           # extra account via includeIf
+```
+
+It sets `user.signingkey`, adds the key to `~/.ssh/allowed_signers`, stores the passphrase
+in macOS Keychain (loaded on every shell start) and copies the public key.
+Then add the key on <https://github.com/settings/ssh/new> with **Key type: Signing Key**.
+An Authentication Key entry is separate and does not verify commits, even for the same key.
+
+Check: `git log --show-signature -1` should print `Good "git" signature`.
+
 ## Git pearls
 
 Most interesting and frequently used git magic spells.
