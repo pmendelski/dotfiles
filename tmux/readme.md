@@ -45,7 +45,7 @@ tmux kill-session -t myname
 
 | Keybinding    | Action |
 |---------------|--------|
-| `C-a w`       | **list** windows |
+| `C-a w`       | **worktree** sessions (custom, see below) |
 | `C-a c`       | **create** new window |
 | `C-a &`       | **kill** window |
 | `C-a ,`       | **rename** window |
@@ -71,6 +71,25 @@ tmux kill-session -t myname
 | `C-a z`       | **maximize/minimize** pane in same window |
 | `C-a !`       | **move to a separate window** |
 | `C-a _`       | **sync all panes** (custom) |
+
+### Worktree sessions
+
+`C-a w` lists the git worktrees of the current pane's repo, one tmux session per worktree
+(`repo` for the main worktree, `repo@<branch>` for the others).
+Opening a worktree switches all its windows at once. A missing session is created with
+`nvim`, `ai` (claude) and `build` windows. Override them in `~/.tmux-worktree-windows`,
+one `<window-name> [command]` per line.
+
+| Key     | Action |
+|---------|--------|
+| `enter` | **open** the worktree's session |
+| `alt-n` | **new** worktree from the selected one (`git tree create`) and open it |
+| `alt-a` | **apply** (`git tree apply`, run from the base branch's worktree), then close its session |
+| `alt-d` | **discard** (`git tree discard`), then close its session |
+| `alt-x` | **close** the session only, the worktree stays |
+
+Markers: `▶` current session, `●` open session, `○` no session. The AI panes picker (`C-a a`)
+shows the session name, so a waiting agent tells which worktree it belongs to.
 
 ### Misc
 

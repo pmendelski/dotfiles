@@ -1,0 +1,299 @@
+#!/usr/bin/env bash
+# Tmux worktree switcher: one tmux session per git worktree of the current repo,
+# so switching a session switches all of a worktree's windows at once.
+# A missing session is created from a window template (default: nvim, ai, build).
+# Sessions are tagged with @worktree_path. An untagged session named like the
+# worktree, or started in its directory, is adopted.
+# apply/discard run plain `git tree` commands, then close the worktree's session.
+# Designed to run inside a tmux display-popup started in the pane's directory.
+#
+# Window template: ~/.tmux-worktree-windows, one "<name> [command]" per line.
+#
+# --list                Output display TAB dir TAB branch lines
+# --preview DIR BRANCH  Session and git state of a worktree
+
+fzf_bin="fzf"
+script="$0"
+windows_file="$HOME/.tmux-worktree-windows"
+# git-tree lives next to this script, the tmux server PATH may not have it
+PATH="$(cd "$(dirname "$0")" && pwd):$PATH"
+
+if [ -z "${TMUX:-}" ]; then
+  echo "Not in tmux" >&2
+  exit 1
+fi
+
+# Set once by the first run, kept by fzf's reload/preview/become children
+if [ -z "${WT_ROOT:-}" ]; then
+  # Main worktree is always listed first
+  WT_ROOT=$(git worktree list --porcelain 2>/dev/null | awk 'NR == 1 { print substr($0, 10) }')
+  if [ -z "$WT_ROOT" ]; then
+    printf '\n  Not in a git repository\n'
+    sleep 2
+    exit 0
+  fi
+  export WT_ROOT
+fi
+root=$WT_ROOT
+# The popup may start in a worktree that an action removes
+cd "$root" || exit 1
+WT_CLIENT="${WT_CLIENT:-$(tmux display-message -p '#{client_name}')}"
+export WT_CLIENT
+client=$WT_CLIENT
+
+_pause() {
+  printf '\n\033[2mPress any key\033[0m'
+  read -r -n 1 -s
+}
+
+_confirm() {
+  local answer
+  printf '%s [y/N] ' "$1"
+  read -r -n 1 answer
+  echo
+  [ "$answer" = "y" ] || [ "$answer" = "Y" ]
+}
+
+# Outputs: dir TAB branch, main worktree first, the others by branch.
+# Branch is empty when detached
+_worktrees() {
+  git worktree list --porcelain | awk '
+    /^worktree / { if (dir != "") print dir "\t" branch; dir = substr($0, 10); branch = "" }
+    /^branch refs\/heads\// { branch = substr($0, 19) }
+    END { if (dir != "") print dir "\t" branch }' | {
+    IFS= read -r main && printf '%s\n' "$main"
+    sort -t$'\t' -k2
+  }
+}
+
+_branch_of() {
+  _worktrees | awk -F'\t' -v d="$1" '$1 == d { print $2; exit }'
+}
+
+_dir_of_branch() {
+  _worktrees | awk -F'\t' -v b="$1" '$2 == b { print $1; exit }'
+}
+
+# repo for the main worktree, repo@branch for the others.
+# tmux turns . and : into _, do it here so names stay predictable
+_session_name() {
+  local name="${root##*/}"
+  name="${name#.}"
+  [ "$1" = "$root" ] || name="$name@${2:-${1##*/}}"
+  printf '%s' "$name" | tr '.:' '__'
+}
+
+# Session id of the worktree dir $1: tagged with it, or else an untagged
+# session (not a hidden _ one) named $2 or started in $1
+_session_for() {
+  tmux list-sessions \
+    -F "#{session_id}"$'\t'"#{@worktree_path}"$'\t'"#{session_path}"$'\t'"#{session_name}" 2>/dev/null |
+    awk -F'\t' -v d="$1" -v n="$2" '
+      $2 == d { print $1; found = 1; exit }
+      $2 == "" && substr($4, 1, 1) != "_" && ($4 == n || $3 == d) && fallback == "" { fallback = $1 }
+      END { if (!found && fallback != "") print fallback }'
+}
+
+_current_session() {
+  tmux display-message -p -c "$client" '#{session_id}'
+}
+
+_windows() {
+  if [ -r "$windows_file" ]; then
+    grep -Ev '^[[:space:]]*(#|$)' "$windows_file"
+  else
+    printf '%s\n' 'nvim nvim' 'ai claude' 'build'
+  fi
+}
+
+# Prints the session id of the worktree, creates the session when missing
+_ensure_session() {
+  local -r dir="$1"
+  local name base id="" wid wname wcmd n=2
+  name=$(_session_name "$dir" "$2")
+  id=$(_session_for "$dir" "$name")
+  if [ -z "$id" ]; then
+    # Never take over the name of another worktree's session
+    base=$name
+    while tmux has-session -t "=$name" 2>/dev/null; do
+      name="$base-$n"
+      n=$((n + 1))
+    done
+    while read -r wname wcmd; do
+      if [ -z "$id" ]; then
+        read -r id wid < <(tmux new-session -d -P -F '#{session_id} #{window_id}' \
+          -s "$name" -c "$dir" -n "$wname")
+        [ -n "$id" ] || return 1
+      else
+        wid=$(tmux new-window -d -P -F '#{window_id}' -t "$id:" -c "$dir" -n "$wname")
+      fi
+      # Typed into a shell, so the window survives the command exiting
+      if [ -n "$wcmd" ]; then
+        tmux send-keys -t "$wid" -l "$wcmd"
+        tmux send-keys -t "$wid" Enter
+      fi
+    done < <(_windows)
+    if [ -z "$id" ]; then
+      id=$(tmux new-session -d -P -F '#{session_id}' -s "$name" -c "$dir") || return 1
+    fi
+  fi
+  tmux set-option -t "$id" @worktree_path "$dir"
+  printf '%s\n' "$id"
+}
+
+_open() {
+  local id
+  id=$(_ensure_session "$1" "$2") || return 1
+  tmux switch-client -c "$client" -t "$id"
+}
+
+# Kills the session of worktree $1 (branch $2). A client inside it moves to the
+# session of worktree $3 (branch $4) first, in one tmux command, so the popup
+# closing on the switch cannot cut it short. Returns 2 when the client moved.
+_close_session() {
+  local id to
+  id=$(_session_for "$1" "$(_session_name "$1" "$2")")
+  [ -n "$id" ] || return 0
+  if [ "$id" = "$(_current_session)" ] && [ "$1" != "$3" ]; then
+    to=$(_ensure_session "$3" "$4") || return 1
+    tmux switch-client -c "$client" -t "$to" \; kill-session -t "$id"
+    return 2
+  fi
+  # Leaving the current session to tmux: detach-on-destroy is off
+  tmux kill-session -t "$id"
+}
+
+# git tree only manages <root>/.worktrees/<branch>
+_expect_feature() {
+  if [ -z "$2" ] || [ "$1" != "$root/.worktrees/$2" ]; then
+    echo "Not a feature worktree: $1"
+    echo "git tree manages $root/.worktrees/<name>"
+    return 1
+  fi
+}
+
+_new() {
+  local name from
+  from=$(_branch_of "$1")
+  printf 'New worktree from %s: ' "${from:-detached HEAD}"
+  read -r name
+  [ -n "$name" ] || return 0
+  (cd "$1" && git tree create "$name") || return 1
+  _open "$root/.worktrees/$name" "$name" || return 1
+  return 2
+}
+
+_apply() {
+  local base base_dir
+  _expect_feature "$1" "$2" || return 1
+  base=$(git config "branch.$2.treeBase")
+  if [ -z "$base" ]; then
+    echo "Unknown base branch of $2"
+    return 1
+  fi
+  base_dir=$(_dir_of_branch "$base")
+  if [ -z "$base_dir" ]; then
+    echo "$base is not checked out in any worktree"
+    return 1
+  fi
+  _confirm "Apply $2 onto $base and close its tmux session?" || return 0
+  # git tree merges into the current branch: run it from the base worktree
+  (cd "$base_dir" && git tree apply "$2") || return 1
+  _close_session "$1" "$2" "$base_dir" "$base"
+}
+
+_discard() {
+  _expect_feature "$1" "$2" || return 1
+  _confirm "Discard $2 (worktree and branch) and close its tmux session?" || return 0
+  git tree discard "$2" || return 1
+  _close_session "$1" "$2" "$root" "$(_branch_of "$root")"
+}
+
+_close() {
+  local id
+  id=$(_session_for "$1" "$(_session_name "$1" "$2")")
+  if [ -z "$id" ]; then
+    echo "No tmux session for $1"
+    return 1
+  fi
+  _confirm "Close tmux session $(tmux display-message -p -t "$id" '#S') and all it runs?" || return 0
+  _close_session "$1" "$2" "$root" "$(_branch_of "$root")"
+}
+
+_list() {
+  local cur dir branch id marker base state
+  cur=$(_current_session)
+  while IFS=$'\t' read -r dir branch; do
+    [ -d "$dir" ] || continue
+    id=$(_session_for "$dir" "$(_session_name "$dir" "$branch")")
+    if [ -z "$id" ]; then
+      marker='\033[2m○\033[0m'
+    elif [ "$id" = "$cur" ]; then
+      marker='\033[32m▶\033[0m'
+    else
+      marker='\033[33m●\033[0m'
+    fi
+    if [ "$dir" = "$root" ]; then
+      base="main worktree"
+    else
+      base="base: $(git config "branch.$branch.treeBase" || echo '?')"
+    fi
+    state="clean"
+    [ -n "$(git -C "$dir" status --porcelain 2>/dev/null)" ] && state='\033[31mdirty\033[0m'
+    printf '%b %-30s %-24s %b\t%s\t%s\n' "$marker" "${branch:-(detached)}" "$base" "$state" "$dir" "$branch"
+  done < <(_worktrees)
+}
+
+_preview() {
+  local id
+  id=$(_session_for "$1" "$(_session_name "$1" "$2")")
+  if [ -n "$id" ]; then
+    tmux display-message -p -t "$id" 'Session: #{session_name}'
+    tmux list-windows -t "$id" -F '  #{window_index}: #{window_name} (#{pane_current_command})'
+  else
+    printf 'No session. Enter creates: %s\n' "$(_windows | awk '{ printf "%s ", $1 }')"
+  fi
+  echo
+  git -C "$1" -c color.ui=always status -sb
+  echo
+  git -C "$1" -c color.ui=always log --oneline --decorate -20
+}
+
+case "${1:-}" in
+  --list) _list; exit ;;
+  --preview) _preview "$2" "${3:-}"; exit ;;
+  --new | --apply | --discard | --close)
+    action=${1#--}
+    clear
+    "_$action" "$2" "${3:-}"
+    rc=$?
+    # 2: the client moved to another session, the picker is done
+    [ "$rc" -eq 2 ] && exit 0
+    [ "$rc" -eq 0 ] || _pause
+    exec "$script"
+    ;;
+esac
+
+header='enter: open  alt-n: new  alt-a: apply  alt-d: discard  alt-x: close session  ╱  C-/ layout'
+selected=$(_list | "$fzf_bin" \
+  --no-sort \
+  --delimiter=$'\t' \
+  --with-nth=1 \
+  --header="$header" \
+  --color='header:italic' \
+  --preview="\"$script\" --preview {2} {3}" \
+  --preview-window='right:50%:wrap' \
+  --bind='ctrl-/:change-preview-window(down|hidden|right)' \
+  --bind='shift-up:preview-up,shift-down:preview-down' \
+  --bind="alt-n:become(\"$script\" --new {2})" \
+  --bind="alt-a:become(\"$script\" --apply {2} {3})" \
+  --bind="alt-d:become(\"$script\" --discard {2} {3})" \
+  --bind="alt-x:become(\"$script\" --close {2} {3})" \
+  --ansi \
+  --layout=reverse \
+  --height=100%
+) || exit 0
+
+dir=$(printf '%s' "$selected" | cut -f2)
+[ -n "$dir" ] || exit 0
+_open "$dir" "$(printf '%s' "$selected" | cut -f3)" || _pause

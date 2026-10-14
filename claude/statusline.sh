@@ -64,10 +64,13 @@ if [ -n "$five_pct" ] && [ -n "$week_pct" ]; then
     "${five_reset:-0}" "${week_reset:-0}" > "$cache_file" 2>/dev/null
 elif [ -f "$cache_file" ]; then
   read -r cached_five cached_week cached_five_reset cached_week_reset < "$cache_file"
-  [ -z "$five_pct" ] && [ -n "$cached_five" ] && {
+  # A cached value is only valid until its window resets; past that the old
+  # usage is meaningless, so hide it until Claude Code reports the new window.
+  now=$(date +%s)
+  [ -z "$five_pct" ] && [ -n "$cached_five" ] && [ "${cached_five_reset:-0}" -gt "$now" ] && {
     five_pct="$cached_five"; five_stale="~"; five_reset="$cached_five_reset"
   }
-  [ -z "$week_pct" ] && [ -n "$cached_week" ] && {
+  [ -z "$week_pct" ] && [ -n "$cached_week" ] && [ "${cached_week_reset:-0}" -gt "$now" ] && {
     week_pct="$cached_week"; week_stale="~"; week_reset="$cached_week_reset"
   }
 fi

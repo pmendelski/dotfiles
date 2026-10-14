@@ -112,6 +112,8 @@ git tree-apply feature-x        # squash-merge into the base branch, remove work
 - `tree-remove` keeps the branch and refuses to remove a worktree with uncommitted changes.
 - `tree-discard` removes worktree and branch, asking before uncommitted changes or unmerged commits are lost.
 
+In tmux, `C-a w` opens a worktree picker with one tmux session per worktree, see [tmux](../tmux/readme.md#worktree-sessions).
+
 ### Cleaning up forgotten branches
 
 Run `git branch-cleanup`, or step by step:
