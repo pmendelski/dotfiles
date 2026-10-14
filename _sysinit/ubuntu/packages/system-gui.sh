@@ -49,9 +49,12 @@ sudo snap install intellij-idea-community --classic
 
 echo -e "\n>>> Github Desktop"
 installGithubDesktop() {
-  local path="$(curl -sL https://github.com/shiftkey/desktop/releases/latest | grep -o "/releases/download/.\+GitHubDesktop.\+\.deb" | head -n 1)"
-  local file="$(echo "$path" | grep -o "GitHubDesktop.\+\.deb" | head -n 1)"
-  local tmpdir="$(mktemp -d -t github-desktop-XXXX)"
+  local path
+  path="$(curl -sL https://github.com/shiftkey/desktop/releases/latest | grep -o "/releases/download/.\+GitHubDesktop.\+\.deb" | head -n 1)"
+  local file
+  file="$(echo "$path" | grep -o "GitHubDesktop.\+\.deb" | head -n 1)"
+  local tmpdir
+  tmpdir="$(mktemp -d -t github-desktop-XXXX)"
   (cd "$tmpdir" && wget -O "$file" "https://github.com/shiftkey/desktop${path}" && sudo gdebi -n "$file")
   rm -rf "$tmpdir"
 }

@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+# Feature worktrees: one branch per worktree in <repo>/.worktrees/<name>.
+# Runs as `git tree <command>`. Aliases `git tree-<command>` add tab completion.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: git tree <command> [name]
+
+Feature worktrees live in <repo>/.worktrees/<name>, one branch per worktree.
+
+  create <name>   Create branch <name> with its worktree, from the current branch (or HEAD)
+  list            List feature worktrees with their base branch and state
+  merge <name>    Squash-merge <name> into the current branch, commit messages pre-filled
+  remove <name>   Remove the worktree, keep the branch. Refuses on uncommitted changes
+  discard <name>  Remove the worktree and the branch. Asks before losing work
+  apply <name>    merge, then discard
+EOF
+}
+
+die() {
+  echo "Error: $*" >&2
+  exit 1
+}
+
+confirm() {
+  local answer
+  printf '%s [y/N] ' "$1" >&2
+  # No terminal (scripts, agents) reads as "no"
+  read -r answer 2>/dev/null </dev/tty || {
+    echo >&2
+    return 1
+  }
+  [ "$answer" = "y" ] || [ "$answer" = "Y" ]
+}
+
+# Main worktree root, also when called from inside a feature worktree
+mainRoot() {
+  dirname "$(git rev-parse --path-format=absolute --git-common-dir)"
+}
+
+expectName() {
+  [ -n "${1:-}" ] || die "Missing worktree name. See: git tree help"
+  git check-ref-format --branch "$1" >/dev/null 2>&1 || die "Invalid branch name: $1"
+}
+
+branchExists() {
+  git show-ref --verify --quiet "refs/heads/$1"
+}
+
+isDirty() {
+  [ -n "$(git -C "$1" status --porcelain)" ]
+}
+
+# Physical paths (pwd -P): $PWD keeps symlinks, git reports resolved paths
+expectOutside() {
+  local -r here="$(pwd -P)"
+  local -r target="$(cd "$1" && pwd -P)"
+  case "$here/" in
+  "$target/"*) die "You are inside $1. Run it from another directory." ;;
+  esac
+}
+
+# .git/info/exclude is local to the clone, so no .gitignore edit is needed per repo
+ensureIgnored() {
+  local -r root="$1"
+  if git -C "$root" check-ignore -q .worktrees/; then
+    return
+  fi
+  local -r exclude="$(git rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+  mkdir -p "$(dirname "$exclude")"
+  echo "/.worktrees/" >>"$exclude"
+  echo "Added /.worktrees/ to $exclude"
+}
+
+cmdCreate() {
+  local -r name="${1:-}"
+  expectName "$name"
+  branchExists "$name" && die "Branch already exists: $name"
+  local -r root="$(mainRoot)"
+  local -r dir="$root/.worktrees/$name"
+  [ -e "$dir" ] && die "Already exists: $dir"
+  local -r base="$(git branch --show-current)"
+  ensureIgnored "$root"
+  git worktree add -b "$name" "$dir" "${base:-HEAD}"
+  if [ -n "$base" ]; then
+    # Removed by git together with the branch
+    git config "branch.$name.treeBase" "$base"
+  fi
+  echo "Created worktree from ${base:-detached HEAD}:"
+  echo "  cd $dir"
+}
+
+cmdList() {
+  local -r root="$(mainRoot)"
+  local found="" dir branch base state
+  while IFS=$'\t' read -r dir branch; do
+    case "$dir" in
+    "$root/.worktrees/"*) ;;
+    *) continue ;;
+    esac
+    found=1
+    base="$(git config "branch.$branch.treeBase" || true)"
+    state="clean"
+    isDirty "$dir" && state="uncommitted changes"
+    printf '%-30s base: %-20s %s\n' "$branch" "${base:-?}" "$state"
+  done < <(git worktree list --porcelain |
+    awk '/^worktree /{ dir = substr($0, 10) } /^branch refs\/heads\//{ print dir "\t" substr($0, 19) }')
+  [ -n "$found" ] || echo "No feature worktrees."
+}
+
+cmdMerge() {
+  local -r name="${1:-}"
+  expectName "$name"
+  branchExists "$name" || die "No such branch: $name"
+  local -r current="$(git branch --show-current)"
+  [ -n "$current" ] || die "Detached HEAD. Check out the branch to merge into."
+  [ "$current" != "$name" ] || die "Already on $name. Run it from the branch to merge into."
+  local -r base="$(git config "branch.$name.treeBase" || true)"
+  if [ -n "$base" ] && [ "$base" != "$current" ]; then
+    confirm "$name was created from $base, but you are on $current. Merge into $current anyway?" ||
+      die "Aborted."
+  fi
+  # Untracked files are fine here: a squash commit only takes what is staged
+  [ -z "$(git status --porcelain --untracked-files=no)" ] ||
+    die "Uncommitted changes in $PWD. Commit or stash them first."
+  local -r dir="$(mainRoot)/.worktrees/$name"
+  if [ -d "$dir" ] && isDirty "$dir"; then
+    die "Uncommitted changes in $dir. Commit them first."
+  fi
+  [ "$(git rev-list --count "$current..$name")" -gt 0 ] || die "Nothing to merge: $name has no commits ahead of $current."
+
+  echo "Squash-merging $name into $current..."
+  git merge --squash "$name" || die "Merge conflicts. Resolve them, then run: git commit"
+  # Plain `git commit` opens SQUASH_MSG as a template. Replace git's verbose version
+  # (full commit headers) with a title and a list of the squashed commits.
+  {
+    echo "Merge feature: $name"
+    echo
+    git log --reverse --format='- %s%w(0,2,2)%+b' "$current..$name"
+  } >"$(git rev-parse --git-path SQUASH_MSG)"
+  git commit ||
+    die "Commit aborted. Changes from $name are staged: run 'git commit', or 'git reset --hard' to cancel."
+}
+
+# $2 = "force" skips the unmerged commits check (used by apply after a successful merge)
+cmdDiscard() {
+  local -r name="${1:-}"
+  local -r force="${2:-}"
+  expectName "$name"
+  local -r dir="$(mainRoot)/.worktrees/$name"
+  if [ -d "$dir" ]; then
+    expectOutside "$dir"
+    if isDirty "$dir"; then
+      confirm "Uncommitted changes in $dir will be lost. Continue?" || die "Aborted."
+    fi
+    git worktree remove --force "$dir"
+    echo "Removed worktree: $dir"
+  fi
+  if branchExists "$name"; then
+    local -r base="$(git config "branch.$name.treeBase" || echo HEAD)"
+    if [ "$force" != "force" ]; then
+      if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+        confirm "Base branch $base no longer exists, cannot tell if $name is merged. Delete the branch anyway?" ||
+          die "Aborted. Branch kept."
+      else
+        local -r ahead="$(git rev-list --count "$base..$name")"
+        if [ "$ahead" -gt 0 ]; then
+          confirm "$name has $ahead commit(s) not in $base. Delete the branch anyway?" || die "Aborted. Branch kept."
+        fi
+      fi
+    fi
+    git branch -D "$name"
+  fi
+}
+
+cmdRemove() {
+  local -r name="${1:-}"
+  expectName "$name"
+  local -r dir="$(mainRoot)/.worktrees/$name"
+  [ -d "$dir" ] || die "No such worktree: $dir"
+  expectOutside "$dir"
+  # Without --force git refuses to remove a worktree with uncommitted or untracked files
+  git worktree remove "$dir"
+  echo "Removed worktree: $dir (branch $name kept)"
+}
+
+cmdApply() {
+  cmdMerge "${1:-}"
+  # Squashed commits are never "merged" for git, so skip that check
+  cmdDiscard "$1" force
+}
+
+main() {
+  local -r cmd="${1:-help}"
+  [ "$#" -gt 0 ] && shift
+  case "$cmd" in
+  help | -h | --help)
+    usage
+    return
+    ;;
+  esac
+  # Fail here: later "$(git ...)" calls would turn a git error into an empty value
+  git rev-parse --git-dir >/dev/null || exit 1
+  case "$cmd" in
+  create) cmdCreate "$@" ;;
+  list) cmdList ;;
+  merge) cmdMerge "$@" ;;
+  remove) cmdRemove "$@" ;;
+  discard) cmdDiscard "${1:-}" ;;
+  apply) cmdApply "$@" ;;
+  *)
+    usage >&2
+    exit 1
+    ;;
+  esac
+}
+
+main "$@"

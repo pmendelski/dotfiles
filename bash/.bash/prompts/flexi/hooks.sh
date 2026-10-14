@@ -18,7 +18,7 @@ function __flexiPromptTerminalTitle() {
 }
 
 function __flexiPromptIncrementCmdCounter() {
-  : ${__FLEXI_PROMPT_CMD_COUNTER:=0}
+  __FLEXI_PROMPT_CMD_COUNTER=${__FLEXI_PROMPT_CMD_COUNTER:-0}
   ((++__FLEXI_PROMPT_CMD_COUNTER))
 }
 

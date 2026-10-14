@@ -191,7 +191,7 @@ fi
 {
   case "$mode" in
     editor)
-      [ "$editor" = "nvim" ] && _nvim_bindings || _vim_bindings
+      if [ "$editor" = "nvim" ]; then _nvim_bindings; else _vim_bindings; fi
       ;;
     *)
       _tmux_bindings

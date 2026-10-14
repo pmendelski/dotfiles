@@ -2,7 +2,8 @@
 
 function moveWindow() {
   local index="${1:?Expected window index}"
-  local currentIndex="$(tmux display-message -p '#I')"
+  local currentIndex
+  currentIndex="$(tmux display-message -p '#I')"
   if [ -z "$currentIndex" ]; then
     echo "Not a tmux session" >&2
     return 1

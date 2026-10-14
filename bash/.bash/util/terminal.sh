@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 
 # This script should be sourced only once
-[[ ${DOTFILES_TERMINAL_UTIL:-} -eq 1 ]] && return || readonly DOTFILES_TERMINAL_UTIL=1
+if [[ ${DOTFILES_TERMINAL_UTIL:-} -eq 1 ]]; then
+  return
+fi
+readonly DOTFILES_TERMINAL_UTIL=1
 
 source "$(dirname "${BASH_SOURCE[0]}")/colors.sh"
 
@@ -47,7 +50,8 @@ printResult() {
 }
 
 print() {
-  [ "$silent" = 0 ] && printf "$1"
+  # %b: expand escapes (colors, \n) but never treat "%" in the text as a format
+  [ "$silent" = 0 ] && printf '%b' "$1"
 }
 
 println() {

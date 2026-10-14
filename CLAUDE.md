@@ -79,9 +79,16 @@ Do not modify the main dotfiles for machine-specific config. Use:
 
 ### Code Quality
 
-`check.sh` runs:
-- **ShellCheck** on all `.sh` files (excluding `deps/`, `plugins/` third-party dirs, `tmp/`)
-- **Luacheck** on all `.lua` files with globals `vim`, `LazyVim`, `Snacks` allowed
+`check.sh [shell|aliases|lua]...` runs every check (default: all), then prints a summary:
+- **shell**: ShellCheck on `.sh` files and extensionless scripts with a sh/bash shebang (e.g. `bash/.bash/scripts/git-tree`)
+- **aliases**: ShellCheck (as `sh`) on every `!` shell alias in `git/.gitconfig_aliases`
+- **lua**: Luacheck on all `.lua` files with globals `vim`, `LazyVim`, `Snacks` allowed
+
+Third-party and generated dirs (`deps/`, `plugins/`, `tmp/`, `.luarocks/`) are skipped. A missing linter
+skips its check locally but fails it in CI (`$CI` is set).
+
+`.shellcheckrc` disables only SC1090/SC1091 (dynamic `source` paths). Do not add repo-wide disables:
+fix the finding, or use an inline `# shellcheck disable=SCxxxx # reason` on the one line that needs it.
 
 ### Coding Conventions
 

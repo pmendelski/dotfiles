@@ -49,7 +49,7 @@ while (($#)); do
 done
 
 flags=(-aC --gitignore --dirsfirst)
-if [ "$(ls -lA "$name" | wc -l)" -lt 10 ]; then
+if [ "$(find "$name" -mindepth 1 -maxdepth 1 | wc -l)" -lt 9 ]; then
   flags=("${flags[@]}" -L 2 --filelimit=10)
 else
   flags=("${flags[@]}" -L 1)

@@ -11,7 +11,7 @@ alias .....="cd ../../../.."
 alias cd..="cd .."
 alias ~="cd ~"
 alias -- -="cd -"
-alias groot='cd $(git root)'
+alias groot='cd $(git repo-root)'
 
 # cd to tmp directory
 alias cdtmp='cd `mktemp -d /tmp/cdtmp-XXXXXX`'

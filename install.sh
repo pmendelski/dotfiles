@@ -16,7 +16,8 @@ fi
 # It will prompt when overriding files.
 
 # Constant values
-declare -r PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && echo "$PWD")"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && echo "$PWD")" || exit 1
+readonly PROJECT_ROOT
 declare -r BACKUP_DIR="$HOME/.dotfiles.bak"
 
 # Make sure we're in the project root directory
@@ -148,7 +149,8 @@ function updateDependencies() {
 function update() {
   printInfo "Updating dotfiles"
   git config credential.helper cache
-  local branchName="$(git rev-parse --abbrev-ref HEAD)"
+  local branchName
+  branchName="$(git rev-parse --abbrev-ref HEAD)"
   git pull --rebase origin "$branchName"
   updateDependencies
   git credential-cache exit
@@ -158,7 +160,8 @@ function stashAndUpdate() {
   printInfo "Stashing changes and updating dotfiles"
   git config credential.helper cache
   git stash --include-untracked
-  local branchName="$(git rev-parse --abbrev-ref HEAD)"
+  local branchName
+  branchName="$(git rev-parse --abbrev-ref HEAD)"
   git pull --rebase origin "$branchName"
   git credential-cache exit
   if ! git stash pop; then

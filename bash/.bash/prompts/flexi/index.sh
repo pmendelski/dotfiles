@@ -78,7 +78,8 @@ function __flexiPromptUserAtHost() {
   local exit=$?
   local prefix="$__FLEXI_PROMPT_USERHOST_BEFORE"
   local suffix="$__FLEXI_PROMPT_USERHOST_AFTER"
-  local userAtHost="$(__flexiPromptUserAtHostText)"
+  local userAtHost
+  userAtHost="$(__flexiPromptUserAtHostText)"
   local isRoot=0; __flexiPromptIsRoot && isRoot=1
 
   if [ "$isRoot" = 1 ]; then
@@ -117,7 +118,8 @@ function __flexiPromptGitStatus() {
   local suffix="$__FLEXI_PROMPT_GIT_AFTER"
 
   # branch status
-  local branchStatus="$(git_branch_status)"
+  local branchStatus
+  branchStatus="$(git_branch_status)"
   [ -z "$branchStatus" ] && return $exit # no git repository
 
   # dirty status — single git call for all three flags
@@ -129,13 +131,15 @@ function __flexiPromptGitStatus() {
   [ "$untracked" = 1 ] && dirtyStatus+="$__FLEXI_PROMPT_GIT_UNTRACKED_FILES"
 
   # stash status
-  local stashStatus="$(git_stash_size)"
+  local stashStatus
+  stashStatus="$(git_stash_size)"
   if [ -z "$stashStatus" ] || [ "$stashStatus" = 0 ]; then
     stashStatus=""
   fi
 
   # upstream status
-  local upstreamStatus="$(git_upstream_status)"
+  local upstreamStatus
+  upstreamStatus="$(git_upstream_status)"
   [ "$upstreamStatus" = "=" ] && upstreamStatus=""
 
   # dirty markers
@@ -206,7 +210,8 @@ function __flexiPromptNewLinePreCmd() {
 
 function __flexiPromptNewLine() {
   local exit=$?
-  local userAtHost="$(__flexiPromptUserAtHostText)"
+  local userAtHost
+  userAtHost="$(__flexiPromptUserAtHostText)"
   case "$__FLEXI_PROMPT_NEWLINE" in
   2)
     [ "$PWD" != "$HOME" ] || [ -n "$userAtHost" ] && echo -e "\n$(__flexiPromptUnprintable "$COLOR_RESET")"
@@ -268,11 +273,16 @@ function __flexiRebuildPrompts() {
     fi
     local gray blue reset cyan magenta
     if [ "$__FLEXI_PROMPT_COLORS" != 0 ]; then
-      local gray="$(__flexiPromptUnprintable "$COLOR_GRAY_INT_BOLD")"
-      local blue="$(__flexiPromptUnprintable "$COLOR_BLUE_BOLD")"
-      local reset="$(__flexiPromptUnprintable "$COLOR_RESET")"
-      local cyan="$(__flexiPromptUnprintable "$COLOR_CYAN_BOLD")"
-      local magenta="$(__flexiPromptUnprintable "$COLOR_MAGENTA")"
+      local gray
+      gray="$(__flexiPromptUnprintable "$COLOR_GRAY_INT_BOLD")"
+      local blue
+      blue="$(__flexiPromptUnprintable "$COLOR_BLUE_BOLD")"
+      local reset
+      reset="$(__flexiPromptUnprintable "$COLOR_RESET")"
+      local cyan
+      cyan="$(__flexiPromptUnprintable "$COLOR_CYAN_BOLD")"
+      local magenta
+      magenta="$(__flexiPromptUnprintable "$COLOR_MAGENTA")"
     fi
     local tab="\011"
     local PS4="+ "
@@ -285,9 +295,13 @@ function __flexiRebuildPrompts() {
 
   __flexiPromptSetupDefaults
 
-  export PS1="$(buildPS1)"                                   # Prompt string
-  [ "$__FLEXI_PROMPT_PS2" != 0 ] && export PS2="> "          # Subshell prompt string
-  [ "$__FLEXI_PROMPT_PS4" != 0 ] && export PS4="$(buildPS4)" # Debug prompt string  (when using `set -x`)
+  PS1="$(buildPS1)" # Prompt string
+  export PS1
+  [ "$__FLEXI_PROMPT_PS2" != 0 ] && export PS2="> " # Subshell prompt string
+  if [ "$__FLEXI_PROMPT_PS4" != 0 ]; then
+    PS4="$(buildPS4)" # Debug prompt string (when using `set -x`)
+    export PS4
+  fi
 
   # Make propmpt extensible
   type "__flexiRebuildPromptsExt" >/dev/null 2>&1 && __flexiRebuildPromptsExt

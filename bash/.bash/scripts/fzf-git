@@ -45,9 +45,9 @@ elif [[ $# -gt 1 ]]; then
     path=/commit/$hash
     ;;
   branch | remote-branch)
-    branch=$(sed 's/^[* ]*//' <<<"$2" | cut -d' ' -f1)
+    read -r branch _ <<<"${2#\*}"
     remote=$(git config branch."${branch}".remote || echo 'origin')
-    branch=${branch#$remote/}
+    branch=${branch#"$remote"/}
     path=/tree/$branch
     ;;
   remote)

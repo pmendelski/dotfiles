@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -euf -o pipefail
 
-declare -r PWD="$(cd "$(dirname "${BASH_SOURCE[0]}")" && echo "$PWD")"
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && echo "$PWD")" || exit 1
+readonly DIR
 
 echo -e "\n>>> Copy template files"
-cp "$PWD/templates/"* "$HOME/Templates/"
+cp "$DIR/templates/"* "$HOME/Templates/"
 
 echo -e "\n>>> Copy template files"
 rm -r "$HOME/.local/share/nautilus/scripts"
-ln -fs "$PWD/nautilus" "$HOME/.local/share/nautilus/scripts"
+ln -fs "$DIR/nautilus" "$HOME/.local/share/nautilus/scripts"
 
 echo -e "\n>>> Set ZSH as default shell"
 chsh -s "$(which zsh)"

@@ -11,8 +11,8 @@ tmux_cmd="tmux attach -t $session || tmux new -s $session"
 
 i=0
 while [ $i -lt $attempts ]; do
-  ssh -t "$host" $ssh_opts "$tmux_cmd"
-  if [ $? -eq 0 ]; then break; fi
+  # shellcheck disable=SC2086 # ssh_opts holds several options
+  if ssh -t "$host" $ssh_opts "$tmux_cmd"; then break; fi
   echo "SSH connection lost ($i/$attempts), reconnecting in $sleep seconds..."
   sleep $sleep
   i=$((i + 1))

@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Walk commit history one commit or tag at a time (checks out a detached HEAD).
+# Runs as `git nav <command>`. Aliases `git nav-<command>` add tab completion.
+set -euf -o pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: git nav <command> [BRANCH]
+
+  prev-commit           Check out the parent commit (first parent of a merge)
+  next-commit [BRANCH]  Check out the child commit towards BRANCH, or BRANCH itself when it is next
+  prev-tag              Check out the closest tag before HEAD
+  next-tag [BRANCH]     Check out the closest tag after HEAD, towards BRANCH
+
+BRANCH picks the line of history to walk forward, when a commit has several children.
+Default: the default branch (git branch-default).
+EOF
+}
+
+die() {
+  echo "$*" >&2
+  exit 1
+}
+
+defaultBranch() {
+  git branch-default 2>/dev/null || echo main
+}
+
+# Commits between HEAD and BRANCH that descend from HEAD, oldest first.
+# The first one always has HEAD as a parent, so "next" never jumps to a side branch.
+commitsAhead() {
+  local -r branch="$1"
+  git rev-parse --verify --quiet "$branch^{commit}" >/dev/null || die "Could not find branch: $branch"
+  git merge-base --is-ancestor HEAD "$branch" || die "HEAD is not part of $branch history"
+  git rev-list --topo-order --reverse --ancestry-path "HEAD..$branch"
+}
+
+cmdPrev() {
+  local -r prev="$(git rev-parse --verify --quiet 'HEAD^' || true)"
+  [ -n "$prev" ] || die "No previous commit available"
+  echo "Checking out the previous commit:"
+  git checkout "$prev"
+}
+
+cmdNext() {
+  local -r branch="$1"
+  local commits
+  # Separate assignment: `local x="$(...)"` would hide a die inside the subshell
+  commits="$(commitsAhead "$branch")"
+  # sed -n 1p reads all input: head would close the pipe early and trip pipefail
+  local -r next="$(sed -n 1p <<<"$commits")"
+  if [ -z "$next" ]; then
+    echo "Already at the tip of $branch"
+    git checkout "$branch"
+  elif [ "$next" = "$(git rev-parse "$branch")" ]; then
+    echo "Next commit is the tip of $branch"
+    git checkout "$branch"
+  else
+    echo "Checking out the next commit:"
+    git checkout "$next"
+  fi
+}
+
+cmdPrevTag() {
+  local -r tag="$(git describe --tags --abbrev=0 'HEAD^' 2>/dev/null || true)"
+  [ -n "$tag" ] || die "Could not find a tag before HEAD"
+  echo "Checking out the previous tag: $tag"
+  git checkout "$tag"
+}
+
+cmdNextTag() {
+  local -r branch="$1"
+  commitsAhead "$branch" >/dev/null
+  # %D lists the tags of each commit ("tag: v1, tag: v2"), empty for untagged commits
+  local -r tag="$(git log --topo-order --reverse --ancestry-path --decorate-refs=refs/tags/ \
+    --format=%D "HEAD..$branch" |
+    awk 'NF && !found { found = 1; sub(/^tag: /, ""); sub(/,.*/, ""); print }')"
+  [ -n "$tag" ] || die "Could not find a tag after HEAD on $branch"
+  echo "Checking out the next tag: $tag"
+  git checkout "$tag"
+}
+
+main() {
+  local -r cmd="${1:-help}"
+  case "$cmd" in
+  help | -h | --help)
+    usage
+    return
+    ;;
+  esac
+  # Fail here: later "$(git ...)" calls would turn a git error into an empty value
+  git rev-parse --git-dir >/dev/null || exit 1
+  local -r branch="${2:-$(defaultBranch)}"
+  case "$cmd" in
+  prev-commit) cmdPrev ;;
+  next-commit) cmdNext "$branch" ;;
+  prev-tag) cmdPrevTag ;;
+  next-tag) cmdNextTag "$branch" ;;
+  *)
+    usage >&2
+    exit 1
+    ;;
+  esac
+}
+
+main "$@"

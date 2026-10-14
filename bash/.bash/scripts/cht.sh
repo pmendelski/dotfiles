@@ -3,7 +3,7 @@
 opts=""
 input=""
 for o; do
-  if [ x"$o" != x"${o#-}" ]; then
+  if [ "$o" != "${o#-}" ]; then
     opts="${opts}${o#-}"
   else
     input="$input $o"
