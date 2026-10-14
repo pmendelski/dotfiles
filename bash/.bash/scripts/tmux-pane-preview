@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# fzf preview of a tmux pane (or a window's active pane): its screen.
+# Lines are trimmed to the preview width instead of wrapped, so TUIs (nvim
+# sidebars, Claude's boxes, remote shells) keep their layout; the right side of
+# long lines is cut off.
+# The preview can be panned horizontally (fzf has no horizontal preview scroll):
+# the offset lives in the preview label, so it survives moving between items.
+#
+# Usage: tmux-pane-preview <target>
+#          Reads $FZF_PREVIEW_LINES / $FZF_PREVIEW_COLUMNS for the preview size
+#          and $FZF_PREVIEW_LABEL for the horizontal offset.
+#        tmux-pane-preview --pan <columns>
+#          For fzf transform(): print the actions shifting the offset by
+#          <columns> (negative: left). Bind it like:
+#          --bind "shift-right:transform(tmux-pane-preview --pan 20)"
+
+# Offset in columns from a label like " → 20 ", 0 when there is none
+_offset() {
+  local digits="${FZF_PREVIEW_LABEL//[!0-9]/}"
+  printf '%s\n' "${digits:-0}"
+}
+
+if [ "${1:-}" = "--pan" ]; then
+  offset=$(( $(_offset) + ${2:-0} ))
+  if [ "$offset" -gt 0 ]; then
+    printf 'change-preview-label( → %s )+refresh-preview\n' "$offset"
+  else
+    printf 'change-preview-label()+refresh-preview\n'
+  fi
+  exit 0
+fi
+
+target="${1:?Missing pane target}"
+lines="${FZF_PREVIEW_LINES:-40}"
+cols="${FZF_PREVIEW_COLUMNS:-80}"
+offset=$(_offset)
+
+screen=$(tmux capture-pane -ep -t "$target" -S -50 2>/dev/null | tail -n "$lines")
+
+# Keep visible columns offset+1 .. offset+cols of each line. Byte-wise (C locale):
+# escape sequences take no columns and are always kept (colors stay right),
+# UTF-8 continuation bytes (\200-\277) follow their lead byte.
+printf '%s\n' "$screen" | LC_ALL=C awk -v cols="$cols" -v offset="$offset" '
+  {
+    line = $0; out = ""; w = 0; keep = 0; n = length(line)
+    for (i = 1; i <= n; i++) {
+      c = substr(line, i, 1)
+      if (c == "\033") {
+        # CSI: ESC [ params final-byte (@ to ~); keep it whole
+        if (match(substr(line, i), /^\033\[[0-?]*[ -\/]*[@-~]/)) {
+          out = out substr(line, i, RLENGTH); i += RLENGTH - 1
+        }
+        continue
+      }
+      if (c ~ /[\200-\277]/) { if (keep) out = out c; continue }
+      w++
+      keep = (w > offset && w <= offset + cols)
+      if (keep) out = out c
+    }
+    print out "\033[0m"
+  }
+'

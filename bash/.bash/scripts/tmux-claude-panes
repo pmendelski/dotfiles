@@ -15,11 +15,43 @@
 fzf_bin="fzf"
 script="$0"
 claude_sessions="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
+agy_dir="$HOME/.gemini/antigravity-cli"
 
-# Outputs: priority TAB activity_time TAB display TAB target
+# File mtime in epoch seconds (GNU or BSD stat)
+_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }
+
+# Outputs: pid conversation_id, for each conversation an agy process has open
+# (it holds presence/<conversation>.lock). $1: comma-separated pids.
+_agy_conversations() {
+  [ -n "$1" ] && command -v lsof >/dev/null 2>&1 || return 0
+  lsof -n -a -p "$1" -Fpn 2>/dev/null | awk '
+    /^p/ { pid = substr($0, 2) }
+    /^n.*\/presence\/.*\.lock$/ { n = split($0, a, "/"); sub(/\.lock$/, "", a[n]); print pid, a[n] }'
+}
+
+# Last real activity of agy process $1: newest transcript write of its open
+# conversations ($2: _agy_conversations output), else its start time (the empty
+# crash log it creates on startup). Empty if neither is known.
+_agy_activity() {
+  local pid="$1" convs="$2" conv f t best=""
+  for conv in $(printf '%s\n' "$convs" | awk -v p="$pid" '$1 == p { print $2 }'); do
+    f="$agy_dir/brain/$conv/.system_generated/logs/transcript.jsonl"
+    [ -f "$f" ] || continue
+    t=$(_mtime "$f")
+    [ -n "$t" ] && { [ -z "$best" ] || [ "$t" -gt "$best" ]; } && best=$t
+  done
+  if [ -z "$best" ]; then
+    for f in "$agy_dir"/crashes/crash_"$pid"_*.log; do
+      [ -f "$f" ] && best=$(_mtime "$f") && break
+    done
+  fi
+  printf '%s' "$best"
+}
+
+# Outputs: priority TAB activity_time TAB name TAB display TAB target
 _collect_panes() {
   pane_data=$(tmux list-panes -a \
-    -F '#{session_name}:#{window_index}.#{pane_index}|#{pane_pid}|#{session_name}:#{window_name}.#{pane_index}|#{window_activity}' \
+    -F '#{session_name}:#{window_index}.#{pane_index}|#{pane_pid}|#{session_name}:#{window_name}#{?#{>:#{window_panes},1},.#{pane_index},}|#{window_activity}' \
     2>/dev/null)
 
   [ -n "$pane_data" ] || return 1
@@ -53,7 +85,7 @@ _collect_panes() {
         if (cur in pane_of) {
           if (pane_of[cur] in seen) return
           seen[pane_of[cur]] = 1
-          print pane_of[cur] "|" display_of[cur] "|" activity_of[cur] "|" ai "|" status "|" ts
+          print pane_of[cur] "|" display_of[cur] "|" activity_of[cur] "|" ai "|" status "|" ts "|" pid
           return
         }
         cur = parent[cur]
@@ -72,25 +104,36 @@ _collect_panes() {
 
   [ -n "$ai_panes" ] || return 1
 
+  # agy has no timestamped state; #{window_activity} moves on every repaint
+  agy_pids=$(printf '%s\n' "$ai_panes" | awk -F'|' '$4 == "agy" { print $7 }' | paste -sd, -)
+  agy_convs=$(_agy_conversations "$agy_pids")
+
   now=$(date +%s)
   pat_claude='allow once|allow always|\(Y\)es|\(N\)o|↑↓ to move|❯ [0-9. ]*Yes|❯ [0-9. ]*No'
   pat_agy='Requesting permission for:|Run this command\?|↑/↓ Navigate'
-  while IFS='|' read -r target display_info activity_time ai ai_state ai_ts; do
+  while IFS='|' read -r target display_info activity_time ai ai_state ai_ts ai_pid; do
     [ -n "$target" ] || continue
+    [ "$ai" = "agy" ] && ai_ts=$(_agy_activity "$ai_pid" "$agy_convs")
 
     priority=1
     case "$ai_state" in
-      waiting) priority=0; badge="[WAIT] " ;;
-      busy) badge="[BUSY] " ;;
-      idle) badge="[IDLE] " ;;
+      waiting) priority=0; badge="[WAIT]" ;;
+      busy) badge="[BUSY]" ;;
+      idle) badge="[IDLE]" ;;
       *)
-        badge="       "
+        badge="      "
         content=$(tmux capture-pane -t "$target" -p 2>/dev/null) || continue
         pat=$pat_claude
         [ "$ai" = "agy" ] && pat=$pat_agy
         if printf '%s' "$content" | tail -10 | grep -qE "$pat"; then
           priority=0
-          badge="[WAIT] "
+          badge="[WAIT]"
+        elif [ "$ai" = "agy" ]; then
+          # Antigravity's footer: "esc to cancel" while working, "? for shortcuts" when idle
+          case "$(printf '%s\n' "$content" | grep -v '^[[:space:]]*$' | tail -1)" in
+            *"esc to cancel"*)   badge="[BUSY]" ;;
+            *"? for shortcuts"*) badge="[IDLE]" ;;
+          esac
         fi
         ;;
     esac
@@ -104,28 +147,40 @@ _collect_panes() {
     else                               ago="$(( elapsed / 86400 ))d"
     fi
 
-    printf '%s\t%s\t%s\t%s\n' \
-      "$priority" "$activity_time" "${badge}${display_info}  ${ago}" "$target"
+    printf '%s\t%s\t%s\t%s %3s %s\t%s\n' \
+      "$priority" "$activity_time" "$display_info" "$badge" "$ago" "$display_info" "$target"
   done <<< "$ai_panes"
 }
 
 _list_recent() {
-  _collect_panes | sort -t$'\t' -k1,1n -k2,2rn -k3,3 | cut -f3-
+  _collect_panes | sort -t$'\t' -k1,1n -k2,2rn -k3,3 | cut -f4-
 }
 
 _list_alpha() {
-  _collect_panes | sort -t$'\t' -k3.8,3 | cut -f3-  # skip the 7-char badge
+  _collect_panes | sort -t$'\t' -k3,3 | cut -f4-
 }
 
 _list_waiting() {
-  _collect_panes | awk -F'\t' '$1 == 0' | sort -t$'\t' -k2,2rn -k3,3 | cut -f3-
+  _collect_panes | awk -F'\t' '$1 == 0' | sort -t$'\t' -k2,2rn -k3,3 | cut -f4-
+}
+
+# For fzf transform(): switch to the next sort order; the prompt shows the current one
+_sort_next() {
+  if [ "${FZF_PROMPT:-}" = "a-z> " ]; then
+    printf 'change-prompt(recent> )+reload("%s" --list-recent)\n' "$script"
+  else
+    printf 'change-prompt(a-z> )+reload("%s" --list-alpha)\n' "$script"
+  fi
 }
 
 case "${1:-}" in
   --list-recent)  _list_recent;  exit ;;
   --list-alpha)   _list_alpha;   exit ;;
   --list-waiting) _list_waiting; exit ;;
+  --sort-next)    _sort_next;    exit ;;
 esac
+
+preview="$(dirname "$0")/tmux-pane-preview"
 
 # --jump-modal: popup for [WAIT] panes.
 # Single pane: shows content inline, Enter to switch / any key to dismiss.
@@ -197,15 +252,17 @@ if [ "${1:-}" = "--jump-modal" ]; then
 
   # shellcheck disable=SC2016 # $FZF_PREVIEW_LINES is expanded by fzf
   selected=$(printf '%s\n' "$list" | "$fzf_bin" \
-    --no-sort \
+    --exact \
+    --tiebreak=index \
     --delimiter=$'\t' \
     --with-nth=1 \
-    --header='[WAIT] panes  ╱  C-/ layout  ╱  S-↑↓ scroll' \
+    --header='[WAIT] panes  ╱  C-/ layout  ╱  S-←↑↓→ scroll' \
     --color='header:italic' \
-    --preview='tmux capture-pane -ep -t {2} -S -50 | tail -$FZF_PREVIEW_LINES' \
+    --preview="\"$preview\" {2}" \
     --preview-window='right:60%:wrap' \
     --bind='ctrl-/:change-preview-window(down|hidden|right)' \
     --bind='shift-up:preview-up,shift-down:preview-down' \
+    --bind="shift-left:transform(\"$preview\" --pan -20),shift-right:transform(\"$preview\" --pan 20)" \
     --ansi \
     --layout=reverse \
     --height=100%
@@ -225,18 +282,19 @@ fi
 
 # shellcheck disable=SC2016 # $FZF_PREVIEW_LINES is expanded by fzf
 selected=$(printf '%s\n' "$list" | "$fzf_bin" \
-  --no-sort \
+  --exact \
+  --tiebreak=index \
   --delimiter=$'\t' \
   --with-nth=1 \
-  --header='ctrl-s: alpha  ctrl-r: recent [active]  ╱  C-/ layout  ╱  S-↑↓ scroll  ╱  C-f/b page' \
+  --prompt='recent> ' \
+  --header='ctrl-s: sort  ╱  C-/ layout  ╱  S-←↑↓→ scroll' \
   --color='header:italic' \
-  --preview='tmux capture-pane -ep -t {2} -S -50 | tail -$FZF_PREVIEW_LINES' \
+  --preview="\"$preview\" {2}" \
   --preview-window='right:60%:wrap' \
   --bind='ctrl-/:change-preview-window(down|hidden|right)' \
   --bind='shift-up:preview-up,shift-down:preview-down' \
-  --bind='ctrl-f:preview-page-down,ctrl-b:preview-page-up' \
-  --bind="ctrl-s:reload(\"$script\" --list-alpha)+change-header(ctrl-s: alpha [active]  ctrl-r: recent  ╱  C-/ layout  ╱  S-↑↓ scroll  ╱  C-f/b page)" \
-  --bind="ctrl-r:reload(\"$script\" --list-recent)+change-header(ctrl-s: alpha  ctrl-r: recent [active]  ╱  C-/ layout  ╱  S-↑↓ scroll  ╱  C-f/b page)" \
+  --bind="shift-left:transform(\"$preview\" --pan -20),shift-right:transform(\"$preview\" --pan 20)" \
+  --bind="ctrl-s:transform(\"$script\" --sort-next)" \
   --ansi \
   --layout=reverse \
   --height=100%

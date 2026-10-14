@@ -276,7 +276,8 @@ esac
 
 header='enter: open  alt-n: new  alt-a: apply  alt-d: discard  alt-x: close session  ╱  C-/ layout'
 selected=$(_list | "$fzf_bin" \
-  --no-sort \
+  --exact \
+  --tiebreak=index \
   --delimiter=$'\t' \
   --with-nth=1 \
   --header="$header" \

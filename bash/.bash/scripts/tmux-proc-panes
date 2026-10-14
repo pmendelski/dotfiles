@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# Tmux pane picker for panes running a given program, across all sessions.
+#   nvim  panes running Neovim; shows the pane's cwd and the files nvim was started with
+#   ssh   panes running ssh; shows the remote host
+# A pane matches when the program runs anywhere below the pane's shell
+# (e.g. ssh started by the ssh-tmux reconnect loop). Panes sort by most recent
+# activity (newest first). Designed to run inside a tmux display-popup.
+#
+# Usage: tmux-proc-panes <nvim|ssh> [--list-recent|--list-alpha]
+#   --list-recent  Output display TAB target lines, sorted by recency.
+#   --list-alpha   Output display TAB target lines, sorted alphabetically.
+
+fzf_bin="fzf"
+script="$0"
+kind="${1:-}"
+
+case "$kind" in
+  nvim|ssh) ;;
+  *) echo "Usage: $(basename "$0") <nvim|ssh> [--list-recent|--list-alpha]" >&2; exit 2 ;;
+esac
+
+# Outputs: activity_time TAB name TAB display TAB target
+_collect_panes() {
+  pane_data=$(tmux list-panes -a \
+    -F "#{session_name}:#{window_index}.#{pane_index}	#{pane_pid}	#{session_name}:#{window_name}#{?#{>:#{window_panes},1},.#{pane_index},}	#{window_activity}	#{pane_current_path}" \
+    2>/dev/null)
+
+  [ -n "$pane_data" ] || return 1
+
+  ps_out=$(ps -A -o pid=,ppid=,args= 2>/dev/null)
+
+  printf '%s\n---\n%s\n' "$pane_data" "$ps_out" | awk -v kind="$kind" -v home="$HOME" -v now="$(date +%s)" '
+    /^---$/ { phase++; next }
+    phase == 0 {
+      n = split($0, f, "\t")
+      if (n >= 5) {
+        pane_of[f[2]]=f[1]; display_of[f[2]]=f[3]; activity_of[f[2]]=f[4]; path_of[f[2]]=f[5]
+      }
+      next
+    }
+    phase == 1 {
+      parent[$1]=$2  # every process: the walk up to the pane crosses non-matching ones
+      prog = $3; sub(/.*\//, "", prog)
+      if (prog != kind) next
+      if (kind == "nvim" && $0 ~ / --(embed|headless)( |$)/) next
+      if (kind == "ssh" && $0 ~ /\[mux\]/) next  # ControlMaster helper
+      detail[$1]=(kind == "ssh") ? ssh_host() : nvim_args()
+    }
+    # Files/flags nvim was started with (everything after argv[0])
+    function nvim_args(    i, s) {
+      s = ""
+      for (i = 4; i <= NF; i++) s = s (s == "" ? "" : " ") $i
+      return s
+    }
+    # First positional ssh argument, skipping options and their values
+    function ssh_host(    i, a) {
+      for (i = 4; i <= NF; i++) {
+        a = $i
+        if (a ~ /^-[BbcDEeFIiJLlmOoPpQRSWw]$/) { i++; continue }
+        if (a ~ /^-/) continue
+        return a
+      }
+      return "?"
+    }
+    function ago(t,    e) {
+      e = now - t; if (e < 0) e = 0
+      if (e < 60) return e "s"
+      if (e < 3600) return int(e / 60) "m"
+      if (e < 172800) return int(e / 3600) "h"
+      return int(e / 86400) "d"
+    }
+    END {
+      # Walk up from each match to the pane that owns it; keep each pane once
+      n = 0
+      for (pid in detail) {
+        cur = pid
+        for (i = 0; i < 15; i++) {
+          if (cur == "" || cur == "0" || cur == "1") break
+          if (cur in pane_of) {
+            t = pane_of[cur]
+            if (t in seen) break
+            seen[t] = 1
+            n++
+            r_target[n] = t; r_name[n] = display_of[cur]; r_act[n] = activity_of[cur]
+            if (kind == "nvim") {
+              p = path_of[cur]
+              if (index(p, home) == 1) p = "~" substr(p, length(home) + 1)
+              r_info[n] = p "  " detail[pid]
+            } else {
+              r_info[n] = detail[pid]
+            }
+            if (length(r_name[n]) > width) width = length(r_name[n])
+            break
+          }
+          cur = parent[cur]
+        }
+      }
+      # Fixed-width columns first, then the name padded so the details line up
+      for (i = 1; i <= n; i++)
+        printf "%s\t%s\t%3s %-*s  %s\t%s\n", r_act[i], r_name[i], ago(r_act[i]), width, r_name[i], r_info[i], r_target[i]
+    }
+  ' 2>/dev/null
+}
+
+_list_recent() {
+  _collect_panes | sort -t$'\t' -k1,1rn -k2,2 | cut -f3-
+}
+
+_list_alpha() {
+  _collect_panes | sort -t$'\t' -k2,2 | cut -f3-
+}
+
+# For fzf transform(): switch to the next sort order; the prompt shows the current one
+_sort_next() {
+  if [ "${FZF_PROMPT:-}" = "a-z> " ]; then
+    printf 'change-prompt(recent> )+reload("%s" %s --list-recent)\n' "$script" "$kind"
+  else
+    printf 'change-prompt(a-z> )+reload("%s" %s --list-alpha)\n' "$script" "$kind"
+  fi
+}
+
+case "${2:-}" in
+  --list-recent) _list_recent; exit ;;
+  --list-alpha)  _list_alpha;  exit ;;
+  --sort-next)   _sort_next;   exit ;;
+esac
+
+list=$(_list_recent)
+if [ -z "$list" ]; then
+  printf '\n  No %s panes found\n' "$kind"
+  sleep 2
+  exit 0
+fi
+
+preview="$(dirname "$0")/tmux-pane-preview"
+selected=$(printf '%s\n' "$list" | "$fzf_bin" \
+  --exact \
+  --tiebreak=index \
+  --delimiter=$'\t' \
+  --with-nth=1 \
+  --prompt='recent> ' \
+  --header='ctrl-s: sort  ╱  C-/ layout  ╱  S-←↑↓→ scroll' \
+  --color='header:italic' \
+  --preview="\"$preview\" {2}" \
+  --preview-window='right:60%:wrap' \
+  --bind='ctrl-/:change-preview-window(down|hidden|right)' \
+  --bind='shift-up:preview-up,shift-down:preview-down' \
+  --bind="shift-left:transform(\"$preview\" --pan -20),shift-right:transform(\"$preview\" --pan 20)" \
+  --bind="ctrl-s:transform(\"$script\" $kind --sort-next)" \
+  --ansi \
+  --layout=reverse \
+  --height=100%
+) || exit 0
+
+target=$(printf '%s' "$selected" | cut -f2)
+[ -z "$target" ] && exit 0
+
+tmux switch-client -t "$target" 2>/dev/null || tmux select-pane -t "$target"

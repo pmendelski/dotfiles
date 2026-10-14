@@ -91,6 +91,21 @@ one `<window-name> [command]` per line.
 Markers: `▶` current session, `●` open session, `○` no session. The AI panes picker (`C-a a`)
 shows the session name, so a waiting agent tells which worktree it belongs to.
 
+### Pane pickers
+
+Popups listing windows/panes, newest activity first, with a live preview.
+Typed words must match exactly (`'word` for a fuzzy match). `ctrl-s` toggles the sort
+between recency and alphabetical (the prompt shows which), `S-←↑↓→` scrolls the preview,
+`C-/` moves it, `enter` jumps to the pane.
+
+| Keybinding    | Action |
+|---------------|--------|
+| `C-a f`       | **windows** of the current session, by name |
+| `C-a F`       | **windows** of all sessions, by `session:index name` (`_` sessions hidden) |
+| `C-a a`       | **AI** panes (claude, agy); waiting ones first |
+| `C-a v`       | **nvim** panes, with the working directory and opened files |
+| `C-a h`       | **ssh** panes, with the remote host |
+
 ### Misc
 
 | Keybinding    | Action |
