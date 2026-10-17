@@ -2,8 +2,9 @@
 # Tmux pane picker for AI assistant CLIs (Claude Code, Antigravity CLI).
 # [WAIT] marks panes awaiting permission/confirmation; they are listed first.
 # Within each tier panes sort by most recent activity (newest first).
-# A colored ! • ✓ after the state is the window's unseen-event badge, the same
-# one shown in its tmux tab (@ai_attention, set by ~/.dotfiles/ai/notify.sh).
+# A colored ! ✗ • ✓ after the state marks the window's unvisited notification
+# (its tmux tab is tinted in the same color; set by tmux-notify, looks:
+# tmux-ui.sh).
 # Claude state is read from Claude Code's own session files
 # (~/.claude/sessions/<pid>.json: status busy|idle|waiting, statusUpdatedAt),
 # joined to panes by PID. Panes without one (Antigravity has no such state
@@ -14,7 +15,8 @@
 # --list-recent Output display TAB target lines, sorted by recency.
 # --list-alpha  Output display TAB target lines, sorted alphabetically.
 
-fzf_bin="fzf"
+. "$(dirname "${BASH_SOURCE[0]}")/tmux-ui.sh"
+
 script="$0"
 claude_sessions="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
 claude_projects="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
@@ -105,7 +107,7 @@ _agy_activity() {
 # Outputs: priority TAB activity_time TAB name TAB display TAB target
 _collect_panes() {
   pane_data=$(tmux list-panes -a \
-    -F '#{session_name}:#{window_index}.#{pane_index}|#{pane_pid}|#{session_name}:#{window_name}#{?#{>:#{window_panes},1},.#{pane_index},}|#{window_activity}|#{@ai_attention}' \
+    -F '#{session_name}:#{window_index}.#{pane_index}|#{pane_pid}|#{session_name}:#{window_name}#{?#{>:#{window_panes},1},.#{pane_index},}|#{window_activity}|#{?@attention,#{@attention_type},}' \
     2>/dev/null)
 
   [ -n "$pane_data" ] || return 1
@@ -205,32 +207,20 @@ _collect_panes() {
     esac
     [ -n "$ai_ts" ] && activity_time=$ai_ts
 
-    elapsed=$(( now - activity_time ))
-    [ "$elapsed" -lt 0 ] && elapsed=0
-    if   [ "$elapsed" -lt 60 ];   then ago="${elapsed}s"
-    elif [ "$elapsed" -lt 3600 ]; then ago="$(( elapsed / 60 ))m"
-    elif [ "$elapsed" -lt 172800 ]; then ago="$(( elapsed / 3600 ))h"
-    else                               ago="$(( elapsed / 86400 ))d"
-    fi
+    ago=$(ui_ago $(( now - activity_time )))
 
-    # State colors match the tab badges: WAIT = ! (yellow), IDLE = ✓ (green); BUSY dim
-    case "$badge" in
-      "[WAIT]") badge=$'\e[38;5;179m'"$badge"$'\e[0m' ;;
-      "[BUSY]") badge=$'\e[38;5;244m'"$badge"$'\e[0m' ;;
-      "[IDLE]") badge=$'\e[38;5;114m'"$badge"$'\e[0m' ;;
-    esac
+    # State label colored like the matching badge (tmux-ui.sh)
+    label="${badge//[][ ]/}"
+    badge=$(ui_label "$label")
 
-    # Tab badge: tmux style #[fg=colourN] -> the same 256-color ANSI code
-    if [[ "$attention" =~ ^#\[fg=colour([0-9]+)\](.+)$ ]]; then
-      attention=$'\e[38;5;'"${BASH_REMATCH[1]}m${BASH_REMATCH[2]}"$'\e[0m'
-    fi
-    attention="${attention:- }"
+    # Notification glyph (attention: its @attention_type), as in the inbox
+    if [ -n "$attention" ]; then attention=$(ui_glyph "$attention"); else attention=" "; fi
 
     # ▶ the pane the finder was opened from, · another pane of its session
-    # (not •: that is the tab badge for a notice)
+    # (not •: that is the glyph for a notice)
     marker=" "
     if [ "$target" = "$origin" ]; then marker="▶"
-    elif [ "${target%:*}" = "${origin%:*}" ]; then marker=$'\e[38;5;240m·\e[0m'
+    elif [ "${target%:*}" = "${origin%:*}" ]; then marker=$(ui_ansi "$UI_MUTED" "·")
     fi
 
     # Location padded so titles (last: any length, fzf clips) line up
@@ -266,8 +256,6 @@ case "${1:-}" in
   --list-waiting) _list_waiting; exit ;;
   --sort-next)    _sort_next;    exit ;;
 esac
-
-preview="$(dirname "$0")/tmux-pane-preview"
 
 # --jump-modal: popup for [WAIT] panes.
 # Single pane: shows content inline, Enter to switch / any key to dismiss.
@@ -337,23 +325,7 @@ if [ "${1:-}" = "--jump-modal" ]; then
     exit 0
   fi
 
-  # shellcheck disable=SC2016 # $FZF_PREVIEW_LINES is expanded by fzf
-  selected=$(printf '%s\n' "$list" | "$fzf_bin" \
-    --exact \
-    --tiebreak=index \
-    --delimiter=$'\t' \
-    --with-nth=1 \
-    --header='[WAIT] panes  ╱  C-/ layout  ╱  S-←↑↓→ scroll' \
-    --color='header:italic' \
-    --preview="\"$preview\" {2}" \
-    --preview-window='right:60%:wrap' \
-    --bind='ctrl-/:change-preview-window(down|hidden|right)' \
-    --bind='shift-up:preview-up,shift-down:preview-down' \
-    --bind="shift-left:transform(\"$preview\" --pan -20),shift-right:transform(\"$preview\" --pan 20)" \
-    --ansi \
-    --layout=reverse \
-    --height=100%
-  ) || exit 0
+  selected=$(printf '%s\n' "$list" | ui_fzf '[WAIT] panes') || exit 0
   target=$(printf '%s' "$selected" | cut -f2)
   [ -z "$target" ] && exit 0
   tmux switch-client -t "$target" 2>/dev/null || tmux select-pane -t "$target"
@@ -367,24 +339,9 @@ if [ -z "$list" ]; then
   exit 0
 fi
 
-# shellcheck disable=SC2016 # $FZF_PREVIEW_LINES is expanded by fzf
-selected=$(printf '%s\n' "$list" | "$fzf_bin" \
-  --exact \
-  --tiebreak=index \
-  --delimiter=$'\t' \
-  --with-nth=1 \
+selected=$(printf '%s\n' "$list" | ui_fzf 'ctrl-s: sort' \
   --prompt='recent> ' \
-  --header='ctrl-s: sort  ╱  C-/ layout  ╱  S-←↑↓→ scroll' \
-  --color='header:italic' \
-  --preview="\"$preview\" {2}" \
-  --preview-window='right:60%:wrap' \
-  --bind='ctrl-/:change-preview-window(down|hidden|right)' \
-  --bind='shift-up:preview-up,shift-down:preview-down' \
-  --bind="shift-left:transform(\"$preview\" --pan -20),shift-right:transform(\"$preview\" --pan 20)" \
-  --bind="ctrl-s:transform(\"$script\" --sort-next)" \
-  --ansi \
-  --layout=reverse \
-  --height=100%
+  --bind="ctrl-s:transform(\"$script\" --sort-next)"
 ) || exit 0
 
 target=$(printf '%s' "$selected" | cut -f2)

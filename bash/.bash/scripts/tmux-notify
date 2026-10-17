@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Tmux toast + tab tint for an event in a pane the user is not looking at.
+#
+# Usage: tmux-notify <type> <message> [pane]
+#   type:    done | failed | notice | permission
+#   message: text shown in the toast and the inbox (prefix e)
+#   pane:    pane the event belongs to (default: $TMUX_PANE)
+# Prints "focused" when a terminal showing tmux has OS focus, so callers can
+# skip their desktop notifications (ai/notify.sh).
+#
+# Used by ai/notify.sh (Claude Code, Antigravity) and the zsh cmd-notify plugin.
+# Looks: tmux-ui.sh; per-window state it writes: see there.
+
+. "$(dirname "${BASH_SOURCE[0]}")/tmux-ui.sh"
+
+type="${1:?usage: tmux-notify <type> <message> [pane]}"
+message="${2:-}"
+pane="${3:-${TMUX_PANE:-}}"
+[ -n "$pane" ] && command -v tmux >/dev/null 2>&1 || exit 0
+ui_state "$type"
+
+IFS=$'\t' read -r where window_id window_visible < <(
+  tmux display-message -p -t "$pane" \
+    '#{session_name}:#{window_name}	#{window_id}	#{&&:#{window_active},#{session_attached}}' 2>/dev/null
+)
+[ -n "$where" ] || exit 0
+
+# Toast on every client that isn't already showing this window: a quiet chip,
+# tinted per event, at the right end of the message line, not the theme's
+# warning-style message-style (kept for real tmux messages):
+#   <message> · <session:window> <icon>
+# Messages paint the whole line in message-style first and ignore fill=, so
+# pad the left with spaces in the terminal's own colors.
+# display-message expands formats (#{}, #[], #()): escape # in untrusted text
+chip_width=$(( ${#message} + ${#where} + 8 )) # " <msg> · <where> <icon> ", icon 2 columns
+toast="#[fg=colour${UI_TEXT},bg=${UI_CHIP_BG}] ${message//#/##} · #[fg=colour${UI_DIM}]${where//#/##}#[fg=colour${UI_TEXT}] ${UI_ICON} "
+focused=0
+while IFS=$'\t' read -r client client_window client_flags client_width; do
+  [[ ",$client_flags," == *,focused,* ]] && focused=1
+  [[ "$client_window" == "$window_id" ]] && continue
+  pad=$(( client_width - chip_width ))
+  (( pad < 0 )) && pad=0
+  # No -d: lasts display-time (.tmux.conf), like every other tmux message
+  tmux display-message -c "$client" \
+    "#[nobold,fg=terminal,bg=terminal]$(printf '%*s' "$pad" '')${toast}"
+done < <(tmux list-clients -F '#{client_name}	#{window_id}	#{client_flags}	#{client_width}' 2>/dev/null)
+
+# Tab tint and inbox entry until the window is visited (cleared by tmux hooks)
+[[ "$window_visible" == 1 ]] ||
+  tmux set-option -w -t "$pane" @attention "bg=${UI_CHIP_BG}" \; \
+    set-option -w -t "$pane" @attention_type "$type" \; \
+    set-option -w -t "$pane" @attention_at "$(date +%s)" \; \
+    set-option -w -t "$pane" @attention_msg "$message" \; \
+    set-option -w -t "$pane" @attention_pane "$pane" \; \
+    set-option -g @notify_last_pane "$pane" 2>/dev/null
+
+[ "$focused" = 1 ] && echo focused
+exit 0

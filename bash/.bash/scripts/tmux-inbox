@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Tmux popup listing every window with an unvisited notification (AI agents and
+# finished shell commands, set by tmux-notify), newest first:
+#   <glyph> <ago> <session:window> <notification text>
+# Enter goes to the pane the notification came from (clearing its tab tint, like
+# any visit); ctrl-x dismisses it without going there.
+# Designed to run inside a tmux display-popup.
+#
+# Usage: tmux-inbox [--list | --dismiss <window>]
+
+. "$(dirname "${BASH_SOURCE[0]}")/tmux-ui.sh"
+
+script="$0"
+
+# Outputs: display TAB target_pane TAB window_id, newest first
+_list() {
+  local now us=$'\x1f'
+  now=$(date +%s)
+  # Unit separator, not tab: read merges consecutive tabs (whitespace), which
+  # would shift the fields of windows whose options are unset
+  tmux list-windows -a \
+    -F "#{@attention_at}$us#{@attention}$us#{@attention_type}$us#{?#{@attention_pane},#{@attention_pane},#{window_id}}$us#{window_id}$us#{session_name}:#{window_name}$us#{@attention_msg}" \
+    2>/dev/null |
+    while IFS="$us" read -r at badge type pane window where msg; do
+      [ -n "$badge" ] || continue
+      printf '%s\t%s %3s  %s  %s\t%s\t%s\n' "${at:-0}" \
+        "$(ui_glyph "$type")" "$(ui_ago $(( now - ${at:-now} )))" \
+        "$(ui_ansi "$UI_DIM" "$(printf '%-20s' "$where")")" "$msg" "$pane" "$window"
+    done | sort -t$'\t' -k1,1rn | cut -f2-
+}
+
+case "${1:-}" in
+  --list) _list; exit ;;
+  --dismiss) tmux set-option -wu -t "${2:?window}" @attention 2>/dev/null; exit ;;
+esac
+
+list=$(_list)
+if [ -z "$list" ]; then
+  printf '\n  No unvisited notifications\n'
+  sleep 2
+  exit 0
+fi
+
+selected=$(printf '%s\n' "$list" | ui_fzf 'enter: go  ╱  ctrl-x: dismiss' \
+  --bind="ctrl-x:execute-silent(\"$script\" --dismiss {3})+reload(\"$script\" --list)"
+) || exit 0
+
+target=$(printf '%s' "$selected" | cut -f2)
+[ -n "$target" ] && tmux switch-client -t "$target"

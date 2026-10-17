@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Jump to the window whose unvisited notification matters most (tabs tinted by
+# tmux-notify, for AI agents and finished shell commands): permission requests
+# first, then failed commands, other notices, finished tasks (tmux-ui.sh
+# UI_TIER); oldest event first within each tier. Lands on the pane the event
+# came from. Visiting the window clears its tint (tmux hooks in .tmux.conf).
+#
+# Usage: tmux-attention-next [client]   (client: tmux client to switch, e.g. #{client_name})
+
+. "$(dirname "${BASH_SOURCE[0]}")/tmux-ui.sh"
+
+client="${1:-}"
+
+# Unit separator, not tab: read merges consecutive tabs (whitespace), which
+# would shift the fields of windows whose options are unset
+us=$'\x1f'
+target=$(
+  tmux list-windows -a \
+    -F "#{@attention}$us#{@attention_type}$us#{@attention_at}$us#{?#{@attention_pane},#{@attention_pane},#{window_id}}" \
+    2>/dev/null |
+    while IFS="$us" read -r badge type at pane; do
+      [ -n "$badge" ] || continue
+      ui_state "$type"
+      printf '%s\t%s\t%s\n' "$UI_TIER" "${at:-0}" "$pane"
+    done | sort -t$'\t' -k1,1n -k2,2n | head -1 | cut -f3
+)
+
+if [ -z "$target" ]; then
+  tmux display-message ${client:+-c "$client"} "No windows awaiting attention"
+  exit 0
+fi
+
+tmux switch-client ${client:+-c "$client"} -t "$target"

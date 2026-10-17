@@ -121,7 +121,9 @@ _tmux_bindings() {
 <prefix> f        | tmux           | Switch windows in session  (ctrl-s: alpha · ctrl-r: recent)
 <prefix> F        | tmux           | Switch windows across all sessions
 <prefix> a        | tmux           | AI pane picker
-<prefix> A        | tmux           | Jump to AI window needing attention (! > • > ✓)
+<prefix> A        | tmux           | Jump to notification that matters most (! > ✗ > • > ✓)
+<prefix> e        | tmux           | Notification inbox  (ctrl-x: dismiss)
+<prefix> E        | tmux           | Jump to pane of the latest notification
 <prefix> s        | tmux           | Choose session
 <prefix> S        | tmux           | New named session
 <prefix> K        | tmux           | Kill session
