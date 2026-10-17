@@ -97,6 +97,7 @@ Popups listing windows/panes, newest activity first, with a live preview.
 Typed words must match exactly (`'word` for a fuzzy match). `ctrl-s` toggles the sort
 between recency and alphabetical (the prompt shows which), `S-←↑↓→` scrolls the preview,
 `C-/` moves it, `enter` jumps to the pane.
+Markers: `▶` the pane/window the finder was opened from, `•` others in the same session.
 
 | Keybinding    | Action |
 |---------------|--------|

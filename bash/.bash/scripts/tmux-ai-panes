@@ -109,6 +109,9 @@ _collect_panes() {
   agy_convs=$(_agy_conversations "$agy_pids")
 
   now=$(date +%s)
+  # Pane the finder was opened from: inside a popup tmux resolves this via the
+  # popup's client ($TMUX_PANE is unset there, formats in the command are not expanded)
+  origin=$(tmux display-message -p '#{session_name}:#{window_index}.#{pane_index}' 2>/dev/null)
   pat_claude='allow once|allow always|\(Y\)es|\(N\)o|↑↓ to move|❯ [0-9. ]*Yes|❯ [0-9. ]*No'
   pat_agy='Requesting permission for:|Run this command\?|↑/↓ Navigate'
   while IFS='|' read -r target display_info activity_time ai ai_state ai_ts ai_pid; do
@@ -147,8 +150,14 @@ _collect_panes() {
     else                               ago="$(( elapsed / 86400 ))d"
     fi
 
-    printf '%s\t%s\t%s\t%s %3s %s\t%s\n' \
-      "$priority" "$activity_time" "$display_info" "$badge" "$ago" "$display_info" "$target"
+    # ▶ the pane the finder was opened from, • another pane of its session
+    marker=" "
+    if [ "$target" = "$origin" ]; then marker="▶"
+    elif [ "${target%:*}" = "${origin%:*}" ]; then marker="•"
+    fi
+
+    printf '%s\t%s\t%s\t%s %s %3s %s\t%s\n' \
+      "$priority" "$activity_time" "$display_info" "$marker" "$badge" "$ago" "$display_info" "$target"
   done <<< "$ai_panes"
 }
 

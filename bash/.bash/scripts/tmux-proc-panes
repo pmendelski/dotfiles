@@ -19,6 +19,10 @@ case "$kind" in
   *) echo "Usage: $(basename "$0") <nvim|ssh> [--list-recent|--list-alpha]" >&2; exit 2 ;;
 esac
 
+# Pane the finder was opened from: inside a popup tmux resolves this via the
+# popup's client ($TMUX_PANE is unset there, formats in the command are not expanded)
+origin=$(tmux display-message -p '#{session_name}:#{window_index}.#{pane_index}' 2>/dev/null)
+
 # Outputs: activity_time TAB name TAB display TAB target
 _collect_panes() {
   pane_data=$(tmux list-panes -a \
@@ -29,7 +33,7 @@ _collect_panes() {
 
   ps_out=$(ps -A -o pid=,ppid=,args= 2>/dev/null)
 
-  printf '%s\n---\n%s\n' "$pane_data" "$ps_out" | awk -v kind="$kind" -v home="$HOME" -v now="$(date +%s)" '
+  printf '%s\n---\n%s\n' "$pane_data" "$ps_out" | awk -v kind="$kind" -v home="$HOME" -v now="$(date +%s)" -v origin="$origin" '
     /^---$/ { phase++; next }
     phase == 0 {
       n = split($0, f, "\t")
@@ -97,7 +101,15 @@ _collect_panes() {
       }
       # Fixed-width columns first, then the name padded so the details line up
       for (i = 1; i <= n; i++)
-        printf "%s\t%s\t%3s %-*s  %s\t%s\n", r_act[i], r_name[i], ago(r_act[i]), width, r_name[i], r_info[i], r_target[i]
+        printf "%s\t%s\t%s %3s %-*s  %s\t%s\n", r_act[i], r_name[i], marker(r_target[i]), ago(r_act[i]), \
+          width, r_name[i], r_info[i], r_target[i]
+    }
+    # ▶ the pane the finder was opened from, • another pane of its session
+    function session_of(t) { sub(/:[^:]*$/, "", t); return t }
+    function marker(t) {
+      if (t == origin) return "▶"
+      if (session_of(t) == session_of(origin)) return "•"
+      return " "
     }
   ' 2>/dev/null
 }

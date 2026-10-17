@@ -25,12 +25,16 @@ _collect_windows() {
   else
     list_args=()
   fi
-  current=$(tmux display-message -p '#{session_name}:#{window_index}' 2>/dev/null)
+  # Window the finder was opened from: inside a popup tmux resolves this via the
+  # popup's client ($TMUX_PANE is unset there, formats in the command are not expanded)
+  current=$(tmux display-message -p '#{session_name}:#{window_index}.#{pane_index}' 2>/dev/null)
+  window="${current##*:}"
+  current="${current%:*}:${window%.*}"
 
   tmux list-windows "${list_args[@]}" \
     -F "#{window_activity}	#{session_name}	#{window_index}	#{window_name}	#{window_panes}	#{pane_current_command}	#{pane_current_path}" \
     2>/dev/null \
-  | awk -F'\t' -v all="$scope" -v current="$current" -v home="$HOME" -v now="$(date +%s)" '
+  | awk -F'\t' -v all="$scope" -v current="$current" -v cur_session="${current%:*}" -v home="$HOME" -v now="$(date +%s)" '
     function ago(t,    e) {
       e = now - t; if (e < 0) e = 0
       if (e < 60) return e "s"
@@ -41,7 +45,7 @@ _collect_windows() {
     NF >= 7 {
       if (all != "" && substr($2, 1, 1) == "_") next
       n++
-      act[n] = $1; target[n] = $2 ":" $3; cmd[n] = $6
+      act[n] = $1; session[n] = $2; target[n] = $2 ":" $3; cmd[n] = $6
       name[n] = (all != "") ? $2 ":" $4 : $4
       if ($5 > 1) name[n] = name[n] " [" $5 "]"
       path[n] = $7
@@ -52,7 +56,8 @@ _collect_windows() {
     # Fixed-width columns first, then the name padded so the details line up
     END {
       for (i = 1; i <= n; i++) {
-        marker = (target[i] == current) ? "▶" : " "
+        # ▶ the window the finder was opened from, • another window of its session (--all)
+        marker = (target[i] == current) ? "▶" : (all != "" && session[i] == cur_session) ? "•" : " "
         printf "%s\t%s\t%s %3s %-*s  %-*s  %s\t%s\n", act[i], name[i], marker, ago(act[i]), \
           nw, name[i], cw, cmd[i], path[i], target[i]
       }

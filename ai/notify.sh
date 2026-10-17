@@ -38,11 +38,14 @@ if [[ -n "$TMUX_PANE" ]] && command -v tmux >/dev/null 2>&1; then
   )
   if [[ -n "$where" ]]; then
     title="$app · $where"
-    # Toast on every client that isn't already showing this window
+    # Toast on every client that isn't already showing this window.
+    # display-message expands formats (#{}, #[], #()): escape # in untrusted text
+    toast="${icon} ${where}: ${message}"
+    toast="${toast//#/##}"
     while IFS=$'\t' read -r client client_window client_flags; do
       [[ ",$client_flags," == *,focused,* ]] && focused=1
       [[ "$client_window" == "$window_id" ]] && continue
-      tmux display-message -c "$client" -d 4000 "${icon} ${where}: ${message}"
+      tmux display-message -c "$client" -d 4000 "$toast"
     done < <(tmux list-clients -F '#{client_name}	#{window_id}	#{client_flags}' 2>/dev/null)
     # Badge in the status line until the window is visited (cleared by tmux hooks)
     [[ "$window_visible" == 1 ]] ||
