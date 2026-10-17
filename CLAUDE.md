@@ -74,7 +74,7 @@ Do not modify the main dotfiles for machine-specific config. Use:
 | `tmux/` | Tmux config; prefix is `C-a`; plugins in `deps/` |
 | `git/` | `.gitconfig_base` + `.gitconfig_aliases` (extensive alias set) |
 | `common/` | Configs for bat, ranger, ghostty, lazygit, fd, ripgrep |
-| `ai/` | AI agent CLIs: `claude/` (Claude Code settings, hooks, status line), `agy/` (Antigravity hooks), shared `notify.sh` |
+| `ai/` | AI agent CLIs: `claude/` (Claude Code settings, hooks, status line), `agy/` (Antigravity hooks, status line), shared `notify.sh` and `statusline-lib.sh` |
 | `_sysinit/` | OS-specific package installation scripts |
 
 ### Code Quality

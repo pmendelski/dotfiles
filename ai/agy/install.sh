@@ -21,4 +21,22 @@ else
   printSuccess "Symlink: ${target//${HOME}/\~} → ${file//$HOME/\~}"
 fi
 
+# Status line: agy's settings.json also holds machine-specific state (trusted
+# workspaces), so set just the statusLine key instead of linking the file
+settings="$HOME/.gemini/antigravity-cli/settings.json"
+statusline='{"type": "command", "command": "~/.dotfiles/ai/agy/statusline.sh"}'
+if ! command -v jq >/dev/null 2>&1; then
+  printWarn "jq not found, skipped agy status line config"
+elif [ -f "$settings" ] && ! jq -e . "$settings" >/dev/null 2>&1; then
+  printWarn "Malformed ${settings//$HOME/\~}, skipped agy status line config"
+elif [ -f "$settings" ] && jq -e --argjson sl "$statusline" '.statusLine == $sl' "$settings" >/dev/null; then
+  printInfo "Status line already configured: ${settings//$HOME/\~}"
+else
+  mkdir -p "$(dirname "$settings")"
+  [ -f "$settings" ] || echo '{}' > "$settings"
+  jq --argjson sl "$statusline" '.statusLine = $sl' "$settings" > "$settings.tmp" &&
+    mv "$settings.tmp" "$settings"
+  printSuccess "Status line: ${settings//$HOME/\~} → ~/.dotfiles/ai/agy/statusline.sh"
+fi
+
 printSuccess "Installed: agy"
