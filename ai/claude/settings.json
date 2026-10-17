@@ -57,7 +57,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "~/.dotfiles/claude/statusline.sh"
+    "command": "~/.dotfiles/ai/claude/statusline.sh"
   },
   "enabledPlugins": {
     "rust-analyzer-lsp@claude-plugins-official": true,

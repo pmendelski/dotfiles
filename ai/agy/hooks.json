@@ -1,0 +1,11 @@
+{
+  "notify": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "~/.dotfiles/ai/agy/stop.sh",
+        "timeout": 10
+      }
+    ]
+  }
+}

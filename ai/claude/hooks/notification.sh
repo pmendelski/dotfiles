@@ -9,4 +9,4 @@ case "$msg" in
   *"ermission"*)              exit 0 ;;
 esac
 
-~/.claude/hooks/notify.sh notification "$msg" "$session"
+~/.dotfiles/ai/notify.sh notification "$msg" "$session"
