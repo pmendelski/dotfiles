@@ -48,9 +48,6 @@ alias egrep='egrep --color=auto'
 # Fast clear
 alias clr='clear'
 
-# Lazy git
-alias lg='lazygit'
-
 # fd
 alias fd="fd --hidden"
 
@@ -64,7 +61,7 @@ alias shebang='echo "#!/usr/bin/env bash"'
 alias hosts="sudo \$EDITOR /etc/hosts"
 
 # Editor
-alias v="vim"
+alias v="nvim"
 alias editor="\$EDITOR"
 alias e="\$EDITOR"
 

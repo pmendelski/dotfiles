@@ -17,6 +17,8 @@
   # Commit
     # Stage everything (including untracked files) and commit
     commit-all = !git add -A && git commit
+    # Stage everything, commit and push
+    commit-push = "!f() { git add -A && git commit \"$@\" && git push; }; f"
     # Stage everything and commit as a fixup/squash of REV (default: HEAD). Squashed by `rebase -i`.
     commit-fixup = "!f() { \
       rev=\"${1:-HEAD}\"; [ \"$#\" -gt 0 ] && shift; \
@@ -150,13 +152,6 @@
     log-graph = log --pretty=custom --topo-order --graph
     # File history with diffs. Better than git blame: http://blog.andrewray.me/a-better-git-blame/
     log-blame = log --pretty=custom --topo-order -M --follow --stat -p --color-words
-    # File history in lazygit (log-blame without it). `!` aliases run in the repo root,
-    # so GIT_PREFIX (the subdirectory you ran it from) keeps relative paths working.
-    log-file = "!f() { \
-      [ -n \"$1\" ] || { echo 'Usage: git log-file <path>' >&2; exit 1; }; \
-      case \"$1\" in /*) path=\"$1\" ;; *) path=\"${GIT_PREFIX}$1\" ;; esac; \
-      if command -v lazygit >/dev/null 2>&1; then lazygit -f \"$path\"; else git log-blame -- \"$path\"; fi; \
-    }; f"
     # Commits of AUTHOR (default: you), extra args go to git log. AUTHOR is a regex: "Ann" matches "Annabel".
     log-author = "!f() { \
       case \"$1\" in \

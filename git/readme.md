@@ -38,6 +38,7 @@ Aliases live in [`.gitconfig_aliases`](.gitconfig_aliases). Conventions:
 | `amend-message MSG` | Change message of the last commit |
 | **Commit** | |
 | `commit-all [-m MSG]` | Stage everything (including untracked files) and commit |
+| `commit-push [-m MSG]` | `commit-all` and push |
 | `commit-fixup [REV]` | Stage everything and commit as a [fixup](https://robots.thoughtbot.com/autosquashing-git-commits) of REV (default: HEAD) |
 | `commit-squash [REV]` | Same as a squash commit (lets you edit the message during rebase) |
 | **Stash** | |
@@ -75,7 +76,6 @@ Aliases live in [`.gitconfig_aliases`](.gitconfig_aliases). Conventions:
 | **Log** | |
 | `log-short` / `log-graph` | Log in custom formats (see `[pretty]` in `.gitconfig_base`) |
 | `log-blame FILE` | File history with diffs. [Better than git blame](http://blog.andrewray.me/a-better-git-blame/) |
-| `log-file FILE` | File history in lazygit (falls back to `log-blame`) |
 | `log-author [AUTHOR] [ARGS]` | Commits of AUTHOR (default: you). For lazygit: commits panel, `<c-s>` → *Filter by author* |
 | **Repo** | |
 | `repo-init` | `git init` + initial commit of all files. Refuses inside an existing repo |
