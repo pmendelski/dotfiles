@@ -2,6 +2,8 @@
 # Tmux pane picker for AI assistant CLIs (Claude Code, Antigravity CLI).
 # [WAIT] marks panes awaiting permission/confirmation; they are listed first.
 # Within each tier panes sort by most recent activity (newest first).
+# A colored ! • ✓ after the state is the window's unseen-event badge, the same
+# one shown in its tmux tab (@ai_attention, set by ~/.dotfiles/ai/notify.sh).
 # Claude state is read from Claude Code's own session files
 # (~/.claude/sessions/<pid>.json: status busy|idle|waiting, statusUpdatedAt),
 # joined to panes by PID. Panes without one (Antigravity has no such state
@@ -15,6 +17,7 @@
 fzf_bin="fzf"
 script="$0"
 claude_sessions="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
+claude_projects="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
 agy_dir="$HOME/.gemini/antigravity-cli"
 
 # File mtime in epoch seconds (GNU or BSD stat)
@@ -27,6 +30,57 @@ _agy_conversations() {
   lsof -n -a -p "$1" -Fpn 2>/dev/null | awk '
     /^p/ { pid = substr($0, 2) }
     /^n.*\/presence\/.*\.lock$/ { n = split($0, a, "/"); sub(/\.lock$/, "", a[n]); print pid, a[n] }'
+}
+
+# Title from the last custom-title entry on stdin, else the last ai-title one.
+# awk, not jq: a jq start per session doubled the finder's run time.
+_claude_title_line() {
+  grep -F -e '"type":"custom-title"' -e '"type":"ai-title"' |
+    awk '
+      function title(line,    v) {
+        if (!match(line, /"(customTitle|aiTitle)":"([^"\\]|\\.)*"/)) return ""
+        v = substr(line, RSTART, RLENGTH)
+        sub(/^"[a-zA-Z]+":"/, "", v); sub(/"$/, "", v)
+        gsub(/\\[tnr]/, " ", v); gsub(/\\"/, "\"", v); gsub(/\\\\/, "\\", v)
+        gsub(/\|/, " ", v)
+        return v
+      }
+      /"type":"custom-title"/ { c = $0 }
+      { a = $0 }
+      END { print title(c != "" ? c : a) }'
+}
+
+# Human-readable title of Claude session $1 ($2: nameSource, $3: name from its
+# session file): a name you set wins; else the transcript's last /rename
+# (custom-title) or generated (ai-title) entry; else the derived name.
+_claude_title() {
+  local sid="$1" src="$2" name="$3" f title
+  if [ "$src" != "derived" ] && [ "$src" != "-" ] && [ -n "$name" ]; then
+    printf '%s' "$name"; return
+  fi
+  for f in "$claude_projects"/*/"$sid".jsonl; do
+    [ -f "$f" ] || continue
+    # Transcripts reach many MB; ai-title is re-written almost every turn, so the
+    # tail nearly always has one. Scan the whole file only when it does not.
+    title=$(tail -c 262144 "$f" | _claude_title_line)
+    [ -n "$title" ] || title=$(_claude_title_line < "$f")
+    [ -n "$title" ] && name=$title
+    break
+  done
+  printf '%s' "$name"
+}
+
+# Title of the most recently modified conversation agy process $1 has open
+# ($2: _agy_conversations output), from agy's conversation_summaries.db
+_agy_title() {
+  local db="$agy_dir/conversation_summaries.db" ids
+  [ -f "$db" ] && command -v sqlite3 >/dev/null 2>&1 || return 0
+  # Conversation ids are UUIDs: keep only those, so they are safe to quote in SQL
+  ids=$(printf '%s\n' "$2" | awk -v p="$1" '$1 == p && $2 ~ /^[0-9a-f-]+$/ { printf "%s\047%s\047", (n++ ? "," : ""), $2 }')
+  [ -n "$ids" ] || return 0
+  sqlite3 -readonly "$db" \
+    "SELECT replace(replace(title, '|', ' '), char(9), ' ') FROM conversation_summaries
+     WHERE conversation_id IN ($ids) ORDER BY last_modified_time DESC LIMIT 1" 2>/dev/null
 }
 
 # Last real activity of agy process $1: newest transcript write of its open
@@ -51,17 +105,17 @@ _agy_activity() {
 # Outputs: priority TAB activity_time TAB name TAB display TAB target
 _collect_panes() {
   pane_data=$(tmux list-panes -a \
-    -F '#{session_name}:#{window_index}.#{pane_index}|#{pane_pid}|#{session_name}:#{window_name}#{?#{>:#{window_panes},1},.#{pane_index},}|#{window_activity}' \
+    -F '#{session_name}:#{window_index}.#{pane_index}|#{pane_pid}|#{session_name}:#{window_name}#{?#{>:#{window_panes},1},.#{pane_index},}|#{window_activity}|#{@ai_attention}' \
     2>/dev/null)
 
   [ -n "$pane_data" ] || return 1
 
   ps_out=$(ps -A -o pid=,ppid=,comm= 2>/dev/null)
 
-  # pid status updated_at_seconds
+  # pid status updated_at_seconds session_id name_source name (last: may contain spaces)
   session_data=""
   if command -v jq >/dev/null 2>&1; then
-    session_data=$(jq -r '"\(.pid) \(.status // "-") \((.statusUpdatedAt // .updatedAt // 0) / 1000 | floor)"' \
+    session_data=$(jq -r '"\(.pid) \(.status // "-") \((.statusUpdatedAt // .updatedAt // 0) / 1000 | floor) \(.sessionId // "-") \(.nameSource // "-") \(.name // "" | gsub("[|\t\n]"; " "))"' \
       "$claude_sessions"/*.json 2>/dev/null)
   fi
 
@@ -71,21 +125,25 @@ _collect_panes() {
     phase == 0 {
       n = split($0, f, "|")
       if (n >= 4) {
-        pane_of[f[2]]=f[1]; display_of[f[2]]=f[3]; activity_of[f[2]]=f[4]
+        pane_of[f[2]]=f[1]; display_of[f[2]]=f[3]; activity_of[f[2]]=f[4]; attention_of[f[2]]=f[5]
       }
     }
     phase == 1 { parent[$1]=$2; cmd[$1]=$3 }
-    phase == 2 && NF >= 3 { status_of[$1]=$2; ts_of[$1]=$3 }
+    phase == 2 && NF >= 3 {
+      status_of[$1]=$2; ts_of[$1]=$3
+      name = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ [^ ]+ ?/, "", name)
+      name_of[$1] = $4 "|" $5 "|" name
+    }
     # Walk up from pid (itself included: claude may be the pane process) to the
     # pane that owns it; print it once.
-    function emit(pid, ai, status, ts,    cur, i) {
+    function emit(pid, ai, status, ts, name,    cur, i) {
       cur = pid
       for (i = 0; i < 15; i++) {
         if (cur == "" || cur == "0" || cur == "1") return
         if (cur in pane_of) {
           if (pane_of[cur] in seen) return
           seen[pane_of[cur]] = 1
-          print pane_of[cur] "|" display_of[cur] "|" activity_of[cur] "|" ai "|" status "|" ts "|" pid
+          print pane_of[cur] "|" display_of[cur] "|" activity_of[cur] "|" ai "|" status "|" ts "|" pid "|" attention_of[cur] "|" name
           return
         }
         cur = parent[cur]
@@ -94,10 +152,10 @@ _collect_panes() {
     END {
       # Live Claude processes with a session file first, so a helper process
       # whose path merely contains "claude" cannot claim the pane.
-      for (pid in status_of) if (pid in cmd) emit(pid, "claude", status_of[pid], ts_of[pid])
+      for (pid in status_of) if (pid in cmd) emit(pid, "claude", status_of[pid], ts_of[pid], name_of[pid])
       for (pid in cmd) {
-        if (cmd[pid] ~ /claude/) emit(pid, "claude", "", "")
-        else if (cmd[pid] ~ /(^|\/)agy$/) emit(pid, "agy", "", "")
+        if (cmd[pid] ~ /claude/) emit(pid, "claude", "", "", "")
+        else if (cmd[pid] ~ /(^|\/)agy$/) emit(pid, "agy", "", "", "")
       }
     }
   ')
@@ -114,9 +172,14 @@ _collect_panes() {
   origin=$(tmux display-message -p '#{session_name}:#{window_index}.#{pane_index}' 2>/dev/null)
   pat_claude='allow once|allow always|\(Y\)es|\(N\)o|↑↓ to move|❯ [0-9. ]*Yes|❯ [0-9. ]*No'
   pat_agy='Requesting permission for:|Run this command\?|↑/↓ Navigate'
-  while IFS='|' read -r target display_info activity_time ai ai_state ai_ts ai_pid; do
+  while IFS='|' read -r target display_info activity_time ai ai_state ai_ts ai_pid attention ai_sid ai_name_src ai_name; do
     [ -n "$target" ] || continue
-    [ "$ai" = "agy" ] && ai_ts=$(_agy_activity "$ai_pid" "$agy_convs")
+    if [ "$ai" = "agy" ]; then
+      ai_ts=$(_agy_activity "$ai_pid" "$agy_convs")
+      ai_name=$(_agy_title "$ai_pid" "$agy_convs")
+    elif [ "$ai" = "claude" ]; then
+      ai_name=$(_claude_title "$ai_sid" "$ai_name_src" "$ai_name")
+    fi
 
     priority=1
     case "$ai_state" in
@@ -150,14 +213,29 @@ _collect_panes() {
     else                               ago="$(( elapsed / 86400 ))d"
     fi
 
-    # ▶ the pane the finder was opened from, • another pane of its session
+    # State colors match the tab badges: WAIT = ! (yellow), IDLE = ✓ (green); BUSY dim
+    case "$badge" in
+      "[WAIT]") badge=$'\e[38;5;179m'"$badge"$'\e[0m' ;;
+      "[BUSY]") badge=$'\e[38;5;244m'"$badge"$'\e[0m' ;;
+      "[IDLE]") badge=$'\e[38;5;114m'"$badge"$'\e[0m' ;;
+    esac
+
+    # Tab badge: tmux style #[fg=colourN] -> the same 256-color ANSI code
+    if [[ "$attention" =~ ^#\[fg=colour([0-9]+)\](.+)$ ]]; then
+      attention=$'\e[38;5;'"${BASH_REMATCH[1]}m${BASH_REMATCH[2]}"$'\e[0m'
+    fi
+    attention="${attention:- }"
+
+    # ▶ the pane the finder was opened from, · another pane of its session
+    # (not •: that is the tab badge for a notice)
     marker=" "
     if [ "$target" = "$origin" ]; then marker="▶"
-    elif [ "${target%:*}" = "${origin%:*}" ]; then marker="•"
+    elif [ "${target%:*}" = "${origin%:*}" ]; then marker=$'\e[38;5;240m·\e[0m'
     fi
 
-    printf '%s\t%s\t%s\t%s %s %3s %s\t%s\n' \
-      "$priority" "$activity_time" "$display_info" "$marker" "$badge" "$ago" "$display_info" "$target"
+    # Location padded so titles (last: any length, fzf clips) line up
+    printf '%s\t%s\t%s\t%s %s %s %3s  %-20s  %s\t%s\n' \
+      "$priority" "$activity_time" "$display_info" "$marker" "$badge" "$attention" "$ago" "$display_info" "$ai_name" "$target"
   done <<< "$ai_panes"
 }
 

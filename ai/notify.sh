@@ -9,21 +9,32 @@ message="${2:-Claude notification}"
 session_id="${3:-}"
 app="${4:-Claude Code}"
 
+# icon: emoji for toasts, macOS and Telegram; all 2 columns wide, without a
+#   variation selector (⚠️/ℹ️ are 1 column to tmux but 2 in the terminal)
+# badge: single-width colored glyph for tabs and the AI finder
 case "$event_type" in
 stop)
   icon="✅"
+  badge="#[fg=colour114]✓"
+  chip_bg="#1f3326" # toast: dark tint of the badge color
   sound="Hero.aiff"
   ;;
 notification)
-  icon="ℹ️"
+  icon="🔔"
+  badge="#[fg=colour075]•"
+  chip_bg="#1b2a3d"
   sound="Ping.aiff"
   ;;
 permission)
-  icon="⚠️"
+  icon="❗"
+  badge="#[fg=colour179]!"
+  chip_bg="#3a2c16"
   sound="Sosumi.aiff"
   ;;
 *)
-  icon="ℹ️"
+  icon="🔔"
+  badge="#[fg=colour075]•"
+  chip_bg="#1b2a3d"
   sound="Ping.aiff"
   ;;
 esac
@@ -38,18 +49,31 @@ if [[ -n "$TMUX_PANE" ]] && command -v tmux >/dev/null 2>&1; then
   )
   if [[ -n "$where" ]]; then
     title="$app · $where"
-    # Toast on every client that isn't already showing this window.
+    # Toast on every client that isn't already showing this window: a quiet chip,
+    # tinted per event (chip_bg), at the right end of the message line, not the
+    # theme's warning-style message-style (kept for real tmux messages). Hex
+    # tints need RGB; other terminals get the nearest 256 color. Messages paint
+    # the whole line in message-style first and ignore fill=, so pad the left
+    # with spaces in the terminal's own colors.
     # display-message expands formats (#{}, #[], #()): escape # in untrusted text
-    toast="${icon} ${where}: ${message}"
-    toast="${toast//#/##}"
-    while IFS=$'\t' read -r client client_window client_flags; do
+    text="${where}  ${message}"
+    chip_width=$(( ${#text} + 5 )) # " <icon> <text> ", icon 2 columns
+    toast="#[fg=colour250,bg=${chip_bg}] ${icon} ${text//#/##} "
+    while IFS=$'\t' read -r client client_window client_flags client_width; do
       [[ ",$client_flags," == *,focused,* ]] && focused=1
       [[ "$client_window" == "$window_id" ]] && continue
-      tmux display-message -c "$client" -d 4000 "$toast"
-    done < <(tmux list-clients -F '#{client_name}	#{window_id}	#{client_flags}' 2>/dev/null)
-    # Badge in the status line until the window is visited (cleared by tmux hooks)
+      pad=$(( client_width - chip_width ))
+      (( pad < 0 )) && pad=0
+      # No -d: lasts display-time (.tmux.conf), like every other tmux message
+      tmux display-message -c "$client" \
+        "#[nobold,fg=terminal,bg=terminal]$(printf '%*s' "$pad" '')${toast}"
+    done < <(tmux list-clients -F '#{client_name}	#{window_id}	#{client_flags}	#{client_width}' 2>/dev/null)
+    # Badge in the status line until the window is visited (cleared by tmux hooks).
+    # A colored single-width glyph: subtler than the emoji kept for notifications
+    # @ai_attention_at orders the badges for tmux-ai-next (prefix A).
     [[ "$window_visible" == 1 ]] ||
-      tmux set-option -w -t "$TMUX_PANE" @ai_attention "$icon" 2>/dev/null
+      tmux set-option -w -t "$TMUX_PANE" @ai_attention "$badge" \; \
+        set-option -w -t "$TMUX_PANE" @ai_attention_at "$(date +%s)" 2>/dev/null
   fi
 fi
 

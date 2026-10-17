@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Jump to the next window with an AI attention badge (@ai_attention, set by
+# ~/.dotfiles/ai/notify.sh): permission requests first, then other notices,
+# then finished tasks; oldest event first within each tier.
+# Visiting the window clears its badge (tmux hooks in .tmux.conf).
+#
+# Usage: tmux-ai-next [client]   (client: tmux client to switch, e.g. #{client_name})
+client="${1:-}"
+
+target=$(tmux list-windows -a \
+  -F '#{@ai_attention_at}	#{session_name}:#{window_index}	#{@ai_attention}' \
+  2>/dev/null | awk -F'\t' '
+    $3 != "" {
+      if ($3 ~ /!$/) tier = 0        # permission
+      else if ($3 ~ /✓$/) tier = 2   # finished
+      else tier = 1                  # notice
+      print tier "\t" ($1 == "" ? 0 : $1) "\t" $2
+    }' | sort -t$'\t' -k1,1n -k2,2n | head -1 | cut -f3)
+
+if [ -z "$target" ]; then
+  tmux display-message ${client:+-c "$client"} "No AI windows awaiting attention"
+  exit 0
+fi
+
+tmux switch-client ${client:+-c "$client"} -t "$target"

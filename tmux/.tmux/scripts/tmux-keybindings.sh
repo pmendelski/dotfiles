@@ -121,7 +121,7 @@ _tmux_bindings() {
 <prefix> f        | tmux           | Switch windows in session  (ctrl-s: alpha · ctrl-r: recent)
 <prefix> F        | tmux           | Switch windows across all sessions
 <prefix> a        | tmux           | AI pane picker
-<prefix> A        | tmux           | Jump to AI pane awaiting input
+<prefix> A        | tmux           | Jump to AI window needing attention (! > • > ✓)
 <prefix> s        | tmux           | Choose session
 <prefix> S        | tmux           | New named session
 <prefix> K        | tmux           | Kill session
@@ -130,10 +130,13 @@ _tmux_bindings() {
 <prefix> .        | tmux           | Move window to index
 <prefix> P / N    | tmux           | Swap window left / right
 <prefix> 1–9      | tmux           | Jump to window by index
+<prefix> Space    | tmux           | Toggle last two windows (across sessions)
+<prefix> l / L    | tmux           | Last window / last session
 <prefix> %        | tmux           | Split pane horizontally
 <prefix> "        | tmux           | Split pane vertically
 <prefix> x        | tmux           | Kill pane
 <prefix> _        | tmux           | Toggle pane synchronization
+<prefix> Tab      | tmux           | Cycle pane layouts
 <prefix> Z        | tmux           | Zen mode (fullscreen + hide statusbar)
 <prefix> g        | tmux           | Open lazygit
 <prefix> r        | tmux           | Reload tmux config
