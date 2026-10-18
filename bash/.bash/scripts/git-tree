@@ -11,6 +11,7 @@ Feature worktrees live in <repo>/.worktrees/<name>, one branch per worktree.
 
   create <name>   Create branch <name> with its worktree, from the current branch (or HEAD)
   list            List feature worktrees with their base branch and state
+  sync [name]     Rebase <name> onto its base branch. No name: the feature worktree you are in
   merge <name>    Squash-merge <name> into the current branch, commit messages pre-filled
   remove <name>   Remove the worktree, keep the branch. Refuses on uncommitted changes
   discard <name>  Remove the worktree and the branch. Asks before losing work
@@ -93,7 +94,7 @@ cmdCreate() {
 
 cmdList() {
   local -r root="$(mainRoot)"
-  local found="" dir branch base state
+  local found="" dir branch base state drift
   while IFS=$'\t' read -r dir branch; do
     case "$dir" in
     "$root/.worktrees/"*) ;;
@@ -103,7 +104,12 @@ cmdList() {
     base="$(git config "branch.$branch.treeBase" || true)"
     state="clean"
     isDirty "$dir" && state="uncommitted changes"
-    printf '%-30s base: %-20s %s\n' "$branch" "${base:-?}" "$state"
+    drift=""
+    if [ -n "$base" ] && git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+      # left: only in base (behind), right: only in branch (ahead)
+      drift="$(git rev-list --left-right --count "$base...$branch" | awk '{ print "+" $2 " -" $1 }')"
+    fi
+    printf '%-30s base: %-20s %-10s %s\n' "$branch" "${base:-?}" "$drift" "$state"
   done < <(git worktree list --porcelain |
     awk '/^worktree /{ dir = substr($0, 10) } /^branch refs\/heads\//{ print dir "\t" substr($0, 19) }')
   [ -n "$found" ] || echo "No feature worktrees."
@@ -141,6 +147,34 @@ cmdMerge() {
   } >"$(git rev-parse --git-path SQUASH_MSG)"
   git commit ||
     die "Commit aborted. Changes from $name are staged: run 'git commit', or 'git reset --hard' to cancel."
+}
+
+# Rebase, not merge: the branch stays a clean series of commits for the squash-merge
+cmdSync() {
+  local name="${1:-}"
+  local -r root="$(mainRoot)"
+  if [ -z "$name" ]; then
+    name="$(git branch --show-current)"
+    if [ -z "$name" ] || [ "$(git rev-parse --show-toplevel)" != "$root/.worktrees/$name" ]; then
+      die "Missing worktree name. Run it inside a feature worktree, or see: git tree help"
+    fi
+  fi
+  expectName "$name"
+  local -r dir="$root/.worktrees/$name"
+  [ -d "$dir" ] || die "No such worktree: $dir"
+  local -r base="$(git config "branch.$name.treeBase" || true)"
+  [ -n "$base" ] || die "Unknown base branch of $name."
+  if isDirty "$dir"; then
+    die "Uncommitted changes in $dir. Commit or stash them first."
+  fi
+  local -r behind="$(git rev-list --count "$name..$base")"
+  if [ "$behind" -eq 0 ]; then
+    echo "$name is up to date with $base."
+    return
+  fi
+  echo "Rebasing $name onto $base ($behind new commit(s))..."
+  git -C "$dir" rebase "$base" ||
+    die "Rebase stopped on conflicts in $dir. Resolve them and run 'git rebase --continue', or 'git rebase --abort'."
 }
 
 # $2 = "force" skips the unmerged commits check (used by apply after a successful merge)
@@ -205,6 +239,7 @@ main() {
   case "$cmd" in
   create) cmdCreate "$@" ;;
   list) cmdList ;;
+  sync) cmdSync "$@" ;;
   merge) cmdMerge "$@" ;;
   remove) cmdRemove "$@" ;;
   discard) cmdDiscard "${1:-}" ;;

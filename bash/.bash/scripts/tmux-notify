@@ -26,24 +26,40 @@ IFS=$'\t' read -r where window_id window_visible < <(
 [ -n "$where" ] || exit 0
 
 # Toast on every client that isn't already showing this window: a quiet chip,
-# tinted per event, at the right end of the message line, not the theme's
-# warning-style message-style (kept for real tmux messages):
+# tinted per event, not the theme's warning-style message-style (kept for real
+# tmux messages):
 #   <message> · <session:window> <icon>
-# Messages paint the whole line in message-style first and ignore fill=, so
-# pad the left with spaces in the terminal's own colors.
-# display-message expands formats (#{}, #[], #()): escape # in untrusted text
-chip_width=$(( ${#message} + ${#where} + 8 )) # " <msg> · <where> <icon> ", icon 2 columns
+# Long messages are cut to fit status-right-length (.tmux.conf).
+# The status line and display-message both read #[] (and display-message also
+# #{} and #()): escape # in untrusted text.
+(( ${#message} > 60 )) && message="${message:0:59}…"
 toast="#[fg=colour${UI_TEXT},bg=${UI_CHIP_BG}] ${message//#/##} · #[fg=colour${UI_DIM}]${where//#/##}#[fg=colour${UI_TEXT}] ${UI_ICON} "
+# Shown in status-right so the tabs stay visible (a message covers the whole
+# status line). .tmux.conf renders @toast for clients not showing @toast_window.
+# Cleared after display-time unless a newer toast replaced it (@toast_id).
+# Every set redraws all clients. The clear must exit 0: tmux shows a failed
+# run-shell -b ("... returned 1") over the active pane.
+toast_id="$$.$(date +%s)"
+toast_ms="$(tmux show -gv display-time 2>/dev/null)"
+tmux set -g @toast "$toast" \; set -g @toast_window "$window_id" \; set -g @toast_id "$toast_id" \; \
+  run-shell -b -d "$(( ${toast_ms:-4000} / 1000 ))" \
+    "if [ \"\$(tmux show -gv @toast_id)\" = '$toast_id' ]; then tmux set -gu @toast; fi >/dev/null 2>&1; exit 0" \
+  2>/dev/null
+chip_width=$(( ${#message} + ${#where} + 8 )) # " <msg> · <where> <icon> ", icon 2 columns
 focused=0
-while IFS=$'\t' read -r client client_window client_flags client_width; do
+while IFS=$'\t' read -r client client_window client_flags client_width client_status; do
   [[ ",$client_flags," == *,focused,* ]] && focused=1
   [[ "$client_window" == "$window_id" ]] && continue
+  [[ "$client_status" == on ]] && continue
+  # Status line hidden (one window, .tmux.conf): show the chip as a message,
+  # right aligned. Messages paint the whole line in message-style first and
+  # ignore fill=, so pad the left with spaces in the terminal's own colors.
   pad=$(( client_width - chip_width ))
   (( pad < 0 )) && pad=0
   # No -d: lasts display-time (.tmux.conf), like every other tmux message
   tmux display-message -c "$client" \
     "#[nobold,fg=terminal,bg=terminal]$(printf '%*s' "$pad" '')${toast}"
-done < <(tmux list-clients -F '#{client_name}	#{window_id}	#{client_flags}	#{client_width}' 2>/dev/null)
+done < <(tmux list-clients -F '#{client_name}	#{window_id}	#{client_flags}	#{client_width}	#{status}' 2>/dev/null)
 
 # Tab tint and inbox entry until the window is visited (cleared by tmux hooks)
 [[ "$window_visible" == 1 ]] ||

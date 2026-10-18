@@ -12,7 +12,8 @@
 #   @attention_at    epoch seconds of the event
 #   @attention_msg   notification text
 #   @attention_pane  pane the event came from
-# Global: @notify_last_pane, the pane of the latest notification.
+# Global: @notify_last_pane, the pane of the latest notification; @toast,
+# @toast_window, @toast_id: the toast shown in status-right (tmux-notify).
 
 UI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

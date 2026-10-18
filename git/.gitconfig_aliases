@@ -184,6 +184,7 @@
     # Feature worktrees in .worktrees/<name>. See: git tree help
     tree-create = tree create
     tree-list = tree list
+    tree-sync = tree sync
     tree-merge = tree merge
     tree-remove = tree remove
     tree-discard = tree discard

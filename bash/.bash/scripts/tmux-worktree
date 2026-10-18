@@ -1,20 +1,28 @@
 #!/usr/bin/env bash
-# Tmux worktree switcher: one tmux session per git worktree of the current repo,
-# so switching a session switches all of a worktree's windows at once.
-# A missing session is created from a window template (default: nvim, ai, build).
-# Sessions are tagged with @worktree_path. An untagged session named like the
-# worktree, or started in its directory, is adopted.
-# apply/discard run plain `git tree` commands, then close the worktree's session.
+# Tmux worktree switcher for the git worktrees of the current repo.
+# A worktree opens as either:
+# - a session (repo@branch) with a window per template line (default: nvim, ai, build),
+#   so switching the session switches all of the worktree's windows at once
+# - a light AI window (⎇branch) in the current session, for agents
+# Sessions are tagged with the session option @worktree_path, light windows with the
+# window option @worktree_window. Distinct names: a session-level lookup would
+# otherwise read the tag of the session's current window. An untagged session
+# named like the worktree, or started in its directory, is adopted.
+# New sessions and windows get WORKTREE_NAME and WORKTREE_PORT_OFFSET (0 for the
+# main worktree, 1-999 from the branch) so parallel builds can pick distinct ports.
+# sync/apply/discard run plain `git tree` commands; apply/discard then close the
+# worktree's session and windows.
 # Designed to run inside a tmux display-popup started in the pane's directory.
 #
 # Window template: ~/.tmux-worktree-windows, one "<name> [command]" per line.
+# The "ai" line also sets the command of light AI windows (default: claude).
 #
 # --list                Output display TAB dir TAB branch lines
-# --preview DIR BRANCH  Session and git state of a worktree
+# --preview DIR BRANCH  Session, windows and git state of a worktree
 
 fzf_bin="fzf"
 script="$0"
-windows_file="$HOME/.tmux-worktree-windows"
+template_file="$HOME/.tmux-worktree-windows"
 # git-tree lives next to this script, the tmux server PATH may not have it
 PATH="$(cd "$(dirname "$0")" && pwd):$PATH"
 
@@ -94,16 +102,44 @@ _session_for() {
       END { if (!found && fallback != "") print fallback }'
 }
 
+# Light AI window ids of the worktree dir $1, most recently active first
+_windows_for() {
+  tmux list-windows -a \
+    -F "#{window_activity}"$'\t'"#{window_id}"$'\t'"#{@worktree_window}" 2>/dev/null |
+    awk -F'\t' -v d="$1" '$3 == d' | sort -rn | cut -f2
+}
+
 _current_session() {
   tmux display-message -p -c "$client" '#{session_id}'
 }
 
-_windows() {
-  if [ -r "$windows_file" ]; then
-    grep -Ev '^[[:space:]]*(#|$)' "$windows_file"
+_template() {
+  if [ -r "$template_file" ]; then
+    grep -Ev '^[[:space:]]*(#|$)' "$template_file"
   else
     printf '%s\n' 'nvim nvim' 'ai claude' 'build'
   fi
+}
+
+_ai_command() {
+  _template | awk '$1 == "ai" { $1 = ""; sub(/^ +/, ""); print; found = 1; exit }
+    END { if (!found) print "claude" }'
+}
+
+# Sets env_args: tmux -e flags for new sessions and windows of worktree $1 (branch $2)
+_env_args() {
+  local offset=0
+  if [ "$1" != "$root" ]; then
+    offset=$(printf '%s' "${2:-${1##*/}}" | cksum | awk '{ print $1 % 999 + 1 }')
+  fi
+  env_args=(-e "WORKTREE_NAME=${2:-${1##*/}}" -e "WORKTREE_PORT_OFFSET=$offset")
+}
+
+# Typed into a shell, so the window survives the command exiting
+_run_in() {
+  [ -n "$2" ] || return 0
+  tmux send-keys -t "$1" -l "$2"
+  tmux send-keys -t "$1" Enter
 }
 
 # Prints the session id of the worktree, creates the session when missing
@@ -119,39 +155,63 @@ _ensure_session() {
       name="$base-$n"
       n=$((n + 1))
     done
+    _env_args "$dir" "$2"
     while read -r wname wcmd; do
       if [ -z "$id" ]; then
+        # -e on the session: windows added later get the variables too
         read -r id wid < <(tmux new-session -d -P -F '#{session_id} #{window_id}' \
-          -s "$name" -c "$dir" -n "$wname")
+          -s "$name" -c "$dir" -n "$wname" "${env_args[@]}")
         [ -n "$id" ] || return 1
       else
         wid=$(tmux new-window -d -P -F '#{window_id}' -t "$id:" -c "$dir" -n "$wname")
       fi
-      # Typed into a shell, so the window survives the command exiting
-      if [ -n "$wcmd" ]; then
-        tmux send-keys -t "$wid" -l "$wcmd"
-        tmux send-keys -t "$wid" Enter
-      fi
-    done < <(_windows)
+      _run_in "$wid" "$wcmd"
+    done < <(_template)
     if [ -z "$id" ]; then
-      id=$(tmux new-session -d -P -F '#{session_id}' -s "$name" -c "$dir") || return 1
+      id=$(tmux new-session -d -P -F '#{session_id}' -s "$name" -c "$dir" "${env_args[@]}") || return 1
     fi
   fi
   tmux set-option -t "$id" @worktree_path "$dir"
   printf '%s\n' "$id"
 }
 
+# Light AI window of worktree $1 (branch $2) in the client's current session
+_open_ai_window() {
+  local name="${2:-${1##*/}}" wid
+  # Keep the window list short: the end of a long branch is the distinctive part
+  [ "${#name}" -le 16 ] || name="…${name: -15}"
+  _env_args "$1" "$2"
+  wid=$(tmux new-window -d -P -F '#{window_id}' -t "$(_current_session):" \
+    -c "$1" -n "⎇$name" "${env_args[@]}") || return 1
+  tmux set-option -w -t "$wid" @worktree_window "$1"
+  _run_in "$wid" "$(_ai_command)"
+  tmux switch-client -c "$client" -t "$wid"
+}
+
+# Jumps to the worktree's session, else its latest light window, else creates the session
 _open() {
-  local id
+  local id wid
+  id=$(_session_for "$1" "$(_session_name "$1" "$2")")
+  if [ -z "$id" ]; then
+    wid=$(_windows_for "$1" | head -1)
+    if [ -n "$wid" ]; then
+      tmux switch-client -c "$client" -t "$wid"
+      return
+    fi
+  fi
   id=$(_ensure_session "$1" "$2") || return 1
   tmux switch-client -c "$client" -t "$id"
 }
 
-# Kills the session of worktree $1 (branch $2). A client inside it moves to the
-# session of worktree $3 (branch $4) first, in one tmux command, so the popup
-# closing on the switch cannot cut it short. Returns 2 when the client moved.
-_close_session() {
-  local id to
+# Kills the light windows and the session of worktree $1 (branch $2).
+# A client inside the session moves to the session of worktree $3 (branch $4)
+# first, in one tmux command, so the popup closing on the switch cannot cut it
+# short. Returns 2 when the client moved.
+_close_all() {
+  local id to wid
+  for wid in $(_windows_for "$1"); do
+    tmux kill-window -t "$wid"
+  done
   id=$(_session_for "$1" "$(_session_name "$1" "$2")")
   [ -n "$id" ] || return 0
   if [ "$id" = "$(_current_session)" ] && [ "$1" != "$3" ]; then
@@ -172,6 +232,7 @@ _expect_feature() {
   fi
 }
 
+# New worktree from worktree $1, opened as a session, or as a light AI window when $2 = ai
 _new() {
   local name from
   from=$(_branch_of "$1")
@@ -179,8 +240,24 @@ _new() {
   read -r name
   [ -n "$name" ] || return 0
   (cd "$1" && git tree create "$name") || return 1
-  _open "$root/.worktrees/$name" "$name" || return 1
+  if [ "${2:-}" = "ai" ]; then
+    _open_ai_window "$root/.worktrees/$name" "$name" || return 1
+  else
+    _open "$root/.worktrees/$name" "$name" || return 1
+  fi
   return 2
+}
+
+_ai() {
+  _new "$1" ai
+}
+
+_sync() {
+  _expect_feature "$1" "$2" || return 1
+  git tree sync "$2" && return 0
+  echo
+  echo "Resolve the conflicts in $1 (or ask its agent to), then run: git rebase --continue"
+  return 1
 }
 
 _apply() {
@@ -196,62 +273,95 @@ _apply() {
     echo "$base is not checked out in any worktree"
     return 1
   fi
-  _confirm "Apply $2 onto $base and close its tmux session?" || return 0
+  _confirm "Apply $2 onto $base and close its tmux session and windows?" || return 0
   # git tree merges into the current branch: run it from the base worktree
   (cd "$base_dir" && git tree apply "$2") || return 1
-  _close_session "$1" "$2" "$base_dir" "$base"
+  _close_all "$1" "$2" "$base_dir" "$base"
 }
 
 _discard() {
   _expect_feature "$1" "$2" || return 1
-  _confirm "Discard $2 (worktree and branch) and close its tmux session?" || return 0
+  _confirm "Discard $2 (worktree and branch) and close its tmux session and windows?" || return 0
   git tree discard "$2" || return 1
-  _close_session "$1" "$2" "$root" "$(_branch_of "$root")"
+  _close_all "$1" "$2" "$root" "$(_branch_of "$root")"
 }
 
 _close() {
-  local id
+  local id count what=""
   id=$(_session_for "$1" "$(_session_name "$1" "$2")")
-  if [ -z "$id" ]; then
-    echo "No tmux session for $1"
+  count=$(_windows_for "$1" | grep -c .)
+  [ -n "$id" ] && what="session $(tmux display-message -p -t "$id" '#S')"
+  if [ "$count" -gt 0 ]; then
+    what="${what:+$what and }$count AI window(s)"
+  fi
+  if [ -z "$what" ]; then
+    echo "Nothing open for $1"
     return 1
   fi
-  _confirm "Close tmux session $(tmux display-message -p -t "$id" '#S') and all it runs?" || return 0
-  _close_session "$1" "$2" "$root" "$(_branch_of "$root")"
+  _confirm "Close tmux $what, and everything running there?" || return 0
+  _close_all "$1" "$2" "$root" "$(_branch_of "$root")"
+}
+
+# "+ahead -behind" against the base branch, empty when there is no known base
+_drift() {
+  local base
+  [ -n "$2" ] && [ "$1" != "$root" ] || return 0
+  base=$(git config "branch.$2.treeBase") || return 0
+  git rev-parse --verify --quiet "$base^{commit}" >/dev/null || return 0
+  # left: only in base (behind), right: only in branch (ahead)
+  git rev-list --left-right --count "$base...$2" | awk '{ print "+" $2 " -" $1 }'
 }
 
 _list() {
-  local cur dir branch id marker base state
+  local cur cur_win dir branch id wins marker base drift drift_color state
   cur=$(_current_session)
+  cur_win=$(tmux display-message -p -c "$client" '#{window_id}')
   while IFS=$'\t' read -r dir branch; do
     [ -d "$dir" ] || continue
     id=$(_session_for "$dir" "$(_session_name "$dir" "$branch")")
-    if [ -z "$id" ]; then
-      marker='\033[2m○\033[0m'
-    elif [ "$id" = "$cur" ]; then
+    wins=$(_windows_for "$dir")
+    if [ -n "$id" ] && [ "$id" = "$cur" ] || printf '%s\n' "$wins" | grep -qxF "$cur_win"; then
       marker='\033[32m▶\033[0m'
-    else
+    elif [ -n "$id" ]; then
       marker='\033[33m●\033[0m'
+    elif [ -n "$wins" ]; then
+      marker='\033[36m◆\033[0m'
+    else
+      marker='\033[2m○\033[0m'
     fi
     if [ "$dir" = "$root" ]; then
       base="main worktree"
     else
       base="base: $(git config "branch.$branch.treeBase" || echo '?')"
     fi
+    drift=$(_drift "$dir" "$branch")
+    drift_color='\033[2m'
+    case "$drift" in
+      *" -0" | "") ;;
+      *) drift_color='\033[33m' ;; # behind its base: sync before apply
+    esac
     state="clean"
     [ -n "$(git -C "$dir" status --porcelain 2>/dev/null)" ] && state='\033[31mdirty\033[0m'
-    printf '%b %-30s %-24s %b\t%s\t%s\n' "$marker" "${branch:-(detached)}" "$base" "$state" "$dir" "$branch"
+    printf "%b %-30s %-22s ${drift_color}%-10s\033[0m %b\t%s\t%s\n" \
+      "$marker" "${branch:-(detached)}" "$base" "$drift" "$state" "$dir" "$branch"
   done < <(_worktrees)
 }
 
 _preview() {
-  local id
+  local id wid shown=""
   id=$(_session_for "$1" "$(_session_name "$1" "$2")")
   if [ -n "$id" ]; then
     tmux display-message -p -t "$id" 'Session: #{session_name}'
     tmux list-windows -t "$id" -F '  #{window_index}: #{window_name} (#{pane_current_command})'
-  else
-    printf 'No session. Enter creates: %s\n' "$(_windows | awk '{ printf "%s ", $1 }')"
+    shown=1
+  fi
+  for wid in $(_windows_for "$1"); do
+    tmux display-message -p -t "$wid" \
+      'AI window: #{session_name}:#{window_index} #{window_name} (#{pane_current_command})'
+    shown=1
+  done
+  if [ -z "$shown" ]; then
+    printf 'Not open. Enter creates a session: %s\n' "$(_template | awk '{ printf "%s ", $1 }')"
   fi
   echo
   git -C "$1" -c color.ui=always status -sb
@@ -262,19 +372,20 @@ _preview() {
 case "${1:-}" in
   --list) _list; exit ;;
   --preview) _preview "$2" "${3:-}"; exit ;;
-  --new | --apply | --discard | --close)
+  --new | --ai | --sync | --apply | --discard | --close)
     action=${1#--}
     clear
     "_$action" "$2" "${3:-}"
     rc=$?
-    # 2: the client moved to another session, the picker is done
+    # 2: the client moved to another session or window, the picker is done
     [ "$rc" -eq 2 ] && exit 0
     [ "$rc" -eq 0 ] || _pause
     exec "$script"
     ;;
 esac
 
-header='enter: open  alt-n: new  alt-a: apply  alt-d: discard  alt-x: close session  ╱  C-/ layout'
+header=$'enter: open  alt-n: new session  alt-c: new AI window  alt-s: sync onto base\n'
+header+=$'alt-a: apply  alt-d: discard  alt-x: close  ╱  ▶ here  ● session  ◆ AI window  ╱  C-/ layout'
 selected=$(_list | "$fzf_bin" \
   --exact \
   --tiebreak=index \
@@ -287,6 +398,8 @@ selected=$(_list | "$fzf_bin" \
   --bind='ctrl-/:change-preview-window(down|hidden|right)' \
   --bind='shift-up:preview-up,shift-down:preview-down' \
   --bind="alt-n:become(\"$script\" --new {2})" \
+  --bind="alt-c:become(\"$script\" --ai {2})" \
+  --bind="alt-s:become(\"$script\" --sync {2} {3})" \
   --bind="alt-a:become(\"$script\" --apply {2} {3})" \
   --bind="alt-d:become(\"$script\" --discard {2} {3})" \
   --bind="alt-x:become(\"$script\" --close {2} {3})" \

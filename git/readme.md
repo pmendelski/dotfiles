@@ -89,7 +89,7 @@ Located in [`bash/.bash/scripts`](../bash/.bash/scripts) (on `PATH`). Run `git <
 
 | Script | Aliases | Description |
 |--------|---------|-------------|
-| `git tree` | `tree-create`, `tree-list`, `tree-merge`, `tree-remove`, `tree-discard`, `tree-apply` | Feature worktrees, see below |
+| `git tree` | `tree-create`, `tree-list`, `tree-sync`, `tree-merge`, `tree-remove`, `tree-discard`, `tree-apply` | Feature worktrees, see below |
 | `git nav` | `nav-prev-commit`, `nav-next-commit`, `nav-prev-tag`, `nav-next-tag` | Walk history one commit or tag at a time. `next-*` take a branch to walk towards, default: main |
 
 ### Feature worktrees
@@ -102,17 +102,33 @@ so several features (or agents) can work in parallel without stashing.
 git tree-create feature-x       # branch + worktree from the current branch
 cd .worktrees/feature-x         # ...work and commit there...
 cd -
-git tree-list                   # base branch and state of each worktree
+git tree-list                   # base branch, +ahead -behind and state of each worktree
+git tree-sync feature-x         # rebase onto the base branch (no name: the worktree you are in)
 git tree-apply feature-x        # squash-merge into the base branch, remove worktree and branch
 ```
 
 - `tree-merge` squash-merges into the current branch. It refuses when either checkout has
   uncommitted changes and asks when the current branch is not the one the feature started from.
   The commit message lists the squashed commits.
+- `tree-sync` rebases, so the branch stays a clean series of commits. It refuses on uncommitted
+  changes and stops on conflicts, to be resolved in the worktree (`git rebase --continue`).
 - `tree-remove` keeps the branch and refuses to remove a worktree with uncommitted changes.
 - `tree-discard` removes worktree and branch, asking before uncommitted changes or unmerged commits are lost.
 
-In tmux, `C-a w` opens a worktree picker with one tmux session per worktree, see [tmux](../tmux/readme.md#worktree-sessions).
+In tmux, `C-a w` opens a worktree picker with one tmux session or AI window per worktree,
+see [tmux](../tmux/readme.md#worktree-sessions).
+
+#### Parallel agents
+
+Agents sharing one checkout see each other's half-done changes: one agent's failing tests
+are often another agent's work in progress. Give each agent its own worktree (`C-a w`, `alt-c`):
+
+1. Keep the main checkout clean, for integration only. `tree-merge` refuses to merge into a checkout
+   with uncommitted changes, so one agent editing there blocks every apply.
+2. One task per worktree. Small tasks in different areas conflict less.
+3. Before applying, sync (`alt-s`, or the agent runs `git tree sync` and the tests itself).
+   The agent knows its change best, so it resolves conflicts better than a squash-merge would.
+4. Apply early (`alt-a`). The longer a worktree lives, the further it drifts from its base.
 
 ### Cleaning up forgotten branches
 

@@ -74,22 +74,32 @@ tmux kill-session -t myname
 
 ### Worktree sessions
 
-`C-a w` lists the git worktrees of the current pane's repo, one tmux session per worktree
-(`repo` for the main worktree, `repo@<branch>` for the others).
-Opening a worktree switches all its windows at once. A missing session is created with
-`nvim`, `ai` (claude) and `build` windows. Override them in `~/.tmux-worktree-windows`,
-one `<window-name> [command]` per line.
+`C-a w` lists the git worktrees of the current pane's repo. A worktree opens as either:
+
+- a **session** (`repo` for the main worktree, `repo@<branch>` for the others) with `nvim`, `ai` (claude)
+  and `build` windows. Switching the session switches all of them at once. For manual work.
+- a light **AI window** (`⎇<branch>`) in the current session, running claude. For agents.
+
+Override the session windows in `~/.tmux-worktree-windows`, one `<window-name> [command]` per line.
+The `ai` line also sets the command of AI windows.
 
 | Key     | Action |
 |---------|--------|
-| `enter` | **open** the worktree's session |
-| `alt-n` | **new** worktree from the selected one (`git tree create`) and open it |
-| `alt-a` | **apply** (`git tree apply`, run from the base branch's worktree), then close its session |
-| `alt-d` | **discard** (`git tree discard`), then close its session |
-| `alt-x` | **close** the session only, the worktree stays |
+| `enter` | **open**: the worktree's session, else its AI window, else a new session |
+| `alt-n` | **new** worktree from the selected one (`git tree create`), opened as a session |
+| `alt-c` | **new** worktree from the selected one, opened as an AI window |
+| `alt-s` | **sync** (`git tree sync`): rebase onto its base branch |
+| `alt-a` | **apply** (`git tree apply`, run from the base branch's worktree), then close its session and windows |
+| `alt-d` | **discard** (`git tree discard`), then close its session and windows |
+| `alt-x` | **close** its session and windows, the worktree stays |
 
-Markers: `▶` current session, `●` open session, `○` no session. The AI panes picker (`C-a a`)
-shows the session name, so a waiting agent tells which worktree it belongs to.
+Markers: `▶` you are here, `●` open session, `◆` AI window(s) only, `○` not open.
+`+ahead -behind` counts commits against the base branch, yellow when behind: sync before apply.
+
+Sessions and windows created here get `WORKTREE_NAME` and `WORKTREE_PORT_OFFSET`
+(0 for the main worktree, 1-999 derived from the branch), so parallel builds can avoid clashes,
+e.g. `PORT=$((3000 + WORKTREE_PORT_OFFSET))`.
+The AI panes picker (`C-a a`) shows `session:window`, so a waiting agent tells which worktree it belongs to.
 
 ### Pane pickers
 
