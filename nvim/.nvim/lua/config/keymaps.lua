@@ -132,6 +132,29 @@ local code = require("util.code")
 map("n", "<leader>t", code.run_test_at_cursor, "Test: Run test under cursor")
 map("n", "<leader>T", code.run_tests_in_file, "Test: Run all tests in file")
 
+-- Git: review changes vs a base commit
+-----------------------------------------------------------
+local review_base = "HEAD~1"
+local review_on = false
+
+require("which-key").add({ { "<leader>gv", group = "vs " .. review_base } })
+map("n", "<leader>gvs", function()
+  Snacks.picker.git_diff({ base = review_base, group = true })
+end, "Git: Files changed vs " .. review_base)
+map("n", "<leader>gvd", function()
+  Snacks.picker.git_diff({ base = review_base })
+end, "Git: Hunks changed vs " .. review_base)
+map("n", "<leader>gvh", function()
+  local gs = require("gitsigns")
+  review_on = not review_on
+  if review_on then
+    gs.change_base(review_base, true)
+  else
+    gs.reset_base(true)
+  end
+  vim.notify("Gitsigns base: " .. (review_on and review_base or "index"), vim.log.levels.INFO)
+end, "Git: Toggle gitsigns base " .. review_base)
+
 -- Block LazyVim AI and GitHub integration keymaps
 -----------------------------------------------------------
 -- GitHub (snacks_picker auto-loaded by LazyVim when snacks.nvim is detected)

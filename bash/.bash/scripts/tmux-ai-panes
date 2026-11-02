@@ -6,7 +6,8 @@
 # (its tmux tab is tinted in the same color; set by tmux-notify, looks:
 # tmux-ui.sh).
 # Claude state is read from Claude Code's own session files
-# (~/.claude/sessions/<pid>.json: status busy|idle|waiting, statusUpdatedAt),
+# (<config>/sessions/<pid>.json: status busy|idle|shell|waiting, statusUpdatedAt),
+# of every account (~/.claude, ~/.claudeN as claudex -u N, $CLAUDE_CONFIG_DIR),
 # joined to panes by PID. Panes without one (Antigravity has no such state
 # source; or no jq) fall back to scraping the screen and #{window_activity},
 # which moves on every repaint.
@@ -18,8 +19,13 @@
 . "$(dirname "${BASH_SOURCE[0]}")/tmux-ui.sh"
 
 script="$0"
-claude_sessions="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
-claude_projects="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
+# Config dirs of all Claude accounts (claudex -u N uses ~/.claudeN)
+claude_dirs=()
+for d in "$HOME/.claude" "$HOME"/.claude[0-9]* ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR"}; do
+  [ -d "$d/sessions" ] || continue
+  case " ${claude_dirs[*]} " in *" $d "*) continue ;; esac
+  claude_dirs+=("$d")
+done
 agy_dir="$HOME/.gemini/antigravity-cli"
 
 # File mtime in epoch seconds (GNU or BSD stat)
@@ -56,18 +62,20 @@ _claude_title_line() {
 # session file): a name you set wins; else the transcript's last /rename
 # (custom-title) or generated (ai-title) entry; else the derived name.
 _claude_title() {
-  local sid="$1" src="$2" name="$3" f title
+  local sid="$1" src="$2" name="$3" d f title
   if [ "$src" != "derived" ] && [ "$src" != "-" ] && [ -n "$name" ]; then
     printf '%s' "$name"; return
   fi
-  for f in "$claude_projects"/*/"$sid".jsonl; do
-    [ -f "$f" ] || continue
-    # Transcripts reach many MB; ai-title is re-written almost every turn, so the
-    # tail nearly always has one. Scan the whole file only when it does not.
-    title=$(tail -c 262144 "$f" | _claude_title_line)
-    [ -n "$title" ] || title=$(_claude_title_line < "$f")
-    [ -n "$title" ] && name=$title
-    break
+  for d in "${claude_dirs[@]}"; do
+    for f in "$d"/projects/*/"$sid".jsonl; do
+      [ -f "$f" ] || continue
+      # Transcripts reach many MB; ai-title is re-written almost every turn, so the
+      # tail nearly always has one. Scan the whole file only when it does not.
+      title=$(tail -c 262144 "$f" | _claude_title_line)
+      [ -n "$title" ] || title=$(_claude_title_line < "$f")
+      [ -n "$title" ] && name=$title
+      break 2
+    done
   done
   printf '%s' "$name"
 }
@@ -116,9 +124,13 @@ _collect_panes() {
 
   # pid status updated_at_seconds session_id name_source name (last: may contain spaces)
   session_data=""
-  if command -v jq >/dev/null 2>&1; then
+  session_files=()
+  for d in "${claude_dirs[@]}"; do
+    for f in "$d"/sessions/*.json; do [ -f "$f" ] && session_files+=("$f"); done
+  done
+  if [ "${#session_files[@]}" -gt 0 ] && command -v jq >/dev/null 2>&1; then
     session_data=$(jq -r '"\(.pid) \(.status // "-") \((.statusUpdatedAt // .updatedAt // 0) / 1000 | floor) \(.sessionId // "-") \(.nameSource // "-") \(.name // "" | gsub("[|\t\n]"; " "))"' \
-      "$claude_sessions"/*.json 2>/dev/null)
+      "${session_files[@]}" 2>/dev/null)
   fi
 
   ai_panes=$(printf '%s\n---\n%s\n---\n%s\n' "$pane_data" "$ps_out" "$session_data" | awk '
@@ -187,7 +199,8 @@ _collect_panes() {
     case "$ai_state" in
       waiting) priority=0; badge="[WAIT]" ;;
       busy) badge="[BUSY]" ;;
-      idle) badge="[IDLE]" ;;
+      # shell: turn done, a background shell still running; the prompt is yours
+      idle|shell) badge="[IDLE]" ;;
       *)
         badge="      "
         content=$(tmux capture-pane -t "$target" -p 2>/dev/null) || continue

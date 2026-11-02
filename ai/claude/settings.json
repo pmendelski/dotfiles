@@ -3,6 +3,7 @@
     "defaultMode": "auto"
   },
   "model": "opus",
+  "theme": "custom:tokyonight",
   "hooks": {
     "SessionStart": [
       {

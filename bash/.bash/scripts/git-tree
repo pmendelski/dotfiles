@@ -141,7 +141,7 @@ cmdMerge() {
   # Plain `git commit` opens SQUASH_MSG as a template. Replace git's verbose version
   # (full commit headers) with a title and a list of the squashed commits.
   {
-    echo "Merge feature: $name"
+    echo "$name"
     echo
     git log --reverse --format='- %s%w(0,2,2)%+b' "$current..$name"
   } >"$(git rev-parse --git-path SQUASH_MSG)"

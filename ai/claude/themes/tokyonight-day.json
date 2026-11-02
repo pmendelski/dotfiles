@@ -1,0 +1,31 @@
+{
+  "name": "TokyoNight Day",
+  "base": "light",
+  "overrides": {
+    "text": "#3760bf",
+    "inactive": "#848cb5",
+    "subtle": "#a8aecb",
+    "suggestion": "#2e7de9",
+    "permission": "#2e7de9",
+    "remember": "#9854f1",
+    "success": "#587539",
+    "error": "#f52a65",
+    "warning": "#8c6c3e",
+    "merged": "#9854f1",
+    "planMode": "#007197",
+    "autoAccept": "#9854f1",
+    "bashBorder": "#b15c00",
+    "diffAdded": "#bfc7bc",
+    "diffRemoved": "#dababe",
+    "diffAddedDimmed": "#d1d5d2",
+    "diffRemovedDimmed": "#decfd3",
+    "diffAddedWord": "#9cac90",
+    "diffRemovedWord": "#d49295",
+    "userMessageBackground": "#d0d5e3",
+    "userMessageBackgroundHover": "#c4c8da",
+    "bashMessageBackgroundColor": "#d0d5e3",
+    "memoryBackgroundColor": "#d0d5e3",
+    "selectionBg": "#b7c1e3",
+    "composerSidebarBackground": "#d0d5e3"
+  }
+}

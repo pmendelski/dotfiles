@@ -6,8 +6,8 @@ readonly DIR
 source "$DIR/../../bash/.bash/util/terminal.sh"
 
 linkFile() {
-  local -r file="$HOME/.dotfiles/ai/claude/$1"
-  local -r target="$HOME/.claude/$1"
+  local -r file="$HOME/.dotfiles/ai/claude/$2"
+  local -r target="$1/$2"
   if [ "$file" -ef "$target" ]; then
     printInfo "Symlink already exists: $file"
     return 0
@@ -26,8 +26,8 @@ linkFile() {
 }
 
 linkDir() {
-  local -r file="$HOME/.dotfiles/ai/claude/$1"
-  local -r target="$HOME/.claude/$1"
+  local -r file="$HOME/.dotfiles/ai/claude/$2"
+  local -r target="$1/$2"
   if [ "$file" -ef "$target" ]; then
     printInfo "Symlink already exists: $file"
     return 0
@@ -45,8 +45,16 @@ linkDir() {
   printSuccess "Symlink: ${target//${HOME}/\~} → ${file//$HOME/\~}"
 }
 
-linkFile "settings.json"
-linkFile "CLAUDE.md"
-linkDir "hooks"
+# Share config across accounts: ~/.claude plus any existing ~/.claudeN (see claude.sh -u N)
+set +f
+dirs=("$HOME/.claude" "$HOME"/.claude[0-9]*)
+set -f
+for dir in "${dirs[@]}"; do
+  [ "$dir" = "$HOME/.claude" ] || [ -d "$dir" ] || continue
+  linkFile "$dir" "settings.json"
+  linkFile "$dir" "CLAUDE.md"
+  linkDir "$dir" "hooks"
+  linkDir "$dir" "themes"
+done
 
 printSuccess "Installed: claude"
