@@ -31,15 +31,26 @@ if [ -n "$five_pct" ] && [ -n "$week_pct" ]; then
     "${five_reset:-0}" "${week_reset:-0}" > "$cache_file" 2>/dev/null
 elif [ -f "$cache_file" ]; then
   read -r cached_five cached_week cached_five_reset cached_week_reset < "$cache_file"
-  # A cached value is only valid until its window resets; past that the old
-  # usage is meaningless, so hide it until Claude Code reports the new window.
+  # A cached value is only valid until its window resets. Past that, nothing
+  # has been used in the new window yet, so show 0% (Claude Code drops an
+  # expired window from its payload until the next API response).
   now=$(date +%s)
-  [ -z "$five_pct" ] && [ -n "$cached_five" ] && [ "${cached_five_reset:-0}" -gt "$now" ] && {
-    five_pct="$cached_five"; five_stale="~"; five_reset="$cached_five_reset"
-  }
-  [ -z "$week_pct" ] && [ -n "$cached_week" ] && [ "${cached_week_reset:-0}" -gt "$now" ] && {
-    week_pct="$cached_week"; week_stale="~"; week_reset="$cached_week_reset"
-  }
+  if [ -z "$five_pct" ] && [ -n "$cached_five" ]; then
+    five_stale="~"
+    if [ "${cached_five_reset:-0}" -gt "$now" ]; then
+      five_pct="$cached_five"; five_reset="$cached_five_reset"
+    else
+      five_pct=0
+    fi
+  fi
+  if [ -z "$week_pct" ] && [ -n "$cached_week" ]; then
+    week_stale="~"
+    if [ "${cached_week_reset:-0}" -gt "$now" ]; then
+      week_pct="$cached_week"; week_reset="$cached_week_reset"
+    else
+      week_pct=0
+    fi
+  fi
 fi
 
 right=""
