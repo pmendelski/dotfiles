@@ -3,14 +3,50 @@
     "defaultMode": "auto"
   },
   "model": "opus",
-  "theme": "custom:tokyonight",
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.dotfiles/ai/claude/hooks/memory-guard.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.dotfiles/ai/claude/hooks/memory-guard.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.dotfiles/ai/claude/hooks/memory-guard.py"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
             "command": "~/.claude/hooks/session-start.sh"
+          },
+          {
+            "type": "command",
+            "command": "~/.dotfiles/ai/claude/hooks/memory-guard.py"
           }
         ]
       }
@@ -83,7 +119,9 @@
     "context7@claude-plugins-official": true
   },
   "tui": "fullscreen",
+  "theme": "custom:tokyonight",
   "editorMode": "vim",
+  "remoteControlAtStartup": true,
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true
 }
