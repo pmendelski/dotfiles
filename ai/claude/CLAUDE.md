@@ -65,3 +65,12 @@ metadata:
 - A memory without these fields counts as `u40`. Legacy memories are labeled `u40`
   automatically when a session opens their project (originals in `memory/.pre-trust-backup/`).
 - When a memory proves wrong or the user contradicts it, fix or delete it immediately.
+
+## One fact, one place
+
+- Every fact (a number, a name, an order, a value, a date) is written in exactly one place; every
+  other place points to it or derives it, so changing it is one edit. This holds for code,
+  config, docs, file names and titles alike.
+- Before writing a fact a second time (a number in both a file name and its title, a constant in
+  both code and a comment, a count in two docs), point to the first instead. When a duplicate
+  can't be avoided, say so and name the one that wins.
