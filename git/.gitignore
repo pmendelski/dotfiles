@@ -23,3 +23,5 @@ Thumbs.db
 # AIs #
 #############
 .claude/settings.local.json
+.superpowers/
+graphify-out/
