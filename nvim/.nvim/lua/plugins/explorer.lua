@@ -56,6 +56,12 @@ return {
           layout = {
             cycle = false,
             auto_hide = { "input" },
+            -- The explorer source sets `preview = false`, which drops the sidebar
+            -- preset's `preview = "main"`, so toggling it on (`P`) opened a tiny
+            -- pane under the tree. Preview in the main window instead, hidden
+            -- until toggled.
+            preview = "main",
+            hidden = { "preview" },
           },
           win = {
             input = {
