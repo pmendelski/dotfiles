@@ -95,7 +95,7 @@ if [ -z "$list" ]; then
   exit 0
 fi
 
-preview="$HOME/.bash/scripts/tmux-pane-preview"
+preview="$HOME/.tmux/scripts/tmux-pane-preview"
 selected=$(printf '%s\n' "$list" | "$fzf_bin" \
   --exact \
   --tiebreak=index \

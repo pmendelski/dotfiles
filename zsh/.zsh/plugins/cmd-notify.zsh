@@ -42,9 +42,9 @@ __cmdNotifyPreCmd() {
   cmd="${cmd%%$'\n'*}"
   (( ${#cmd} > 60 )) && cmd="${cmd[1,59]}…"
   if (( exit == 0 )); then
-    "$HOME/.bash/scripts/tmux-notify" done "$cmd · $took" "$TMUX_PANE" &>/dev/null &!
+    "$HOME/.tmux/scripts/tmux-notify" done "$cmd · $took" "$TMUX_PANE" &>/dev/null &!
   else
-    "$HOME/.bash/scripts/tmux-notify" failed "$cmd · exit $exit · $took" "$TMUX_PANE" &>/dev/null &!
+    "$HOME/.tmux/scripts/tmux-notify" failed "$cmd · exit $exit · $took" "$TMUX_PANE" &>/dev/null &!
   fi
   return $exit
 }

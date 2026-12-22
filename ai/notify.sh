@@ -36,7 +36,7 @@ if [[ -n "$TMUX_PANE" ]] && command -v tmux >/dev/null 2>&1; then
   where=$(tmux display-message -p -t "$TMUX_PANE" '#{session_name}:#{window_name}' 2>/dev/null)
   if [[ -n "$where" ]]; then
     title="$app · $where"
-    [[ "$("$HOME/.bash/scripts/tmux-notify" "$tmux_type" "$message" "$TMUX_PANE")" == focused ]] &&
+    [[ "$("$HOME/.tmux/scripts/tmux-notify" "$tmux_type" "$message" "$TMUX_PANE")" == focused ]] &&
       focused=1
   fi
 fi

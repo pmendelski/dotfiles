@@ -23,8 +23,8 @@
 fzf_bin="fzf"
 script="$0"
 template_file="$HOME/.tmux-worktree-windows"
-# git-tree lives next to this script, the tmux server PATH may not have it
-PATH="$(cd "$(dirname "$0")" && pwd):$PATH"
+# git-tree (run as `git tree`) lives in ~/.bash/scripts; the tmux server PATH may not have it
+PATH="$HOME/.bash/scripts:$PATH"
 
 if [ -z "${TMUX:-}" ]; then
   echo "Not in tmux" >&2
