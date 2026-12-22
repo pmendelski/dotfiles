@@ -1,21 +1,31 @@
 #!/usr/bin/env bash
 # Free disk space: caches and build output that rebuild or download again.
-# Previews by default, -y applies. A step skips itself when its tool is missing.
+# Lists what each step would free, then asks before deleting (-y skips the question).
+# A step skips itself when its tool is missing.
 set -euo pipefail
 
 STEPS="brew docker npm go gradle rustup jetbrains apt journal"
 CODE_DIR="$HOME/Code"
-apply=false
+assumeYes=false
 days=14
 targetsSelected=false
+# Filled by the preview pass, used by the apply pass
+pending=""
+totalKb=0
+estimateOnly=false
+npmCache=""
+dockerVolumes=""
+rustupRemove=()
+jetbrainsOld=()
+staleDirs=()
 
 usage() {
   cat <<'EOF'
 Usage: disk-cleanup [-y] [-s steps] [-d days] [-c dir]
 
-Previews what each step would free. Nothing is deleted without -y.
+Lists what each step would free, then asks before deleting anything.
 
-  -y        Apply the cleanup
+  -y        Clean up without asking
   -s steps  Comma-separated steps to run (default: all except targets)
   -d days   Rust target/ dirs not built for this many days are stale (default: 14)
   -c dir    Where Rust projects live (default: ~/Code)
@@ -32,8 +42,8 @@ Steps:
   jetbrains  Caches of older JetBrains IDE versions, newest kept per product
   apt        Downloaded .deb packages (root)
   journal    systemd journal entries older than 2 weeks (root)
-  targets    Stale Rust target/ dirs under -c dir. Previewed by default,
-             removed only when named: -y -s targets
+  targets    Stale Rust target/ dirs under -c dir. Always listed,
+             removed only when named: -s targets
 EOF
 }
 
@@ -73,16 +83,41 @@ freeKb() {
   df -Pk "$HOME" | awk 'NR == 2 { print $4 }'
 }
 
+# "1.2GB", "500kB", "0B" -> KB
+toKb() {
+  awk -v s="$1" 'BEGIN {
+    n = s + 0; u = toupper(s); sub(/^[0-9.]+ */, "", u)
+    m = u ~ /^T/ ? 1073741824 : u ~ /^G/ ? 1048576 : u ~ /^M/ ? 1024 : u ~ /^K/ ? 1 : 1 / 1024
+    printf "%d", n * m
+  }'
+}
+
 report() {
   printf '  %-10s %9s  %s\n' "$1" "$2" "$3"
+}
+
+# Queue a step for the apply pass if it would free something. KB "-" means unknown
+queue() {
+  if [ "$2" = - ]; then
+    estimateOnly=true
+  elif [ "$2" -gt 0 ]; then
+    totalKb=$((totalKb + $2))
+  else
+    return 0
+  fi
+  pending="$pending $1"
 }
 
 brewStep() {
   has brew || return 0
   local size
   size=$(brew cleanup -s -n --prune=all 2>/dev/null | sed -n 's/.*approximately \([0-9.]*[KMG]B\).*/\1/p') || true
-  report brew "${size:-0B}" "Homebrew downloads and old versions"
-  $apply || return 0
+  size=$(toKb "${size:-0}")
+  report brew "$(human "$size")" "Homebrew downloads and old versions"
+  queue brew "$size"
+}
+
+brewApply() {
   brew cleanup -s --prune=all | tail -n1
 }
 
@@ -92,38 +127,58 @@ anonymousVolumes() {
 
 dockerStep() {
   has docker && docker info >/dev/null 2>&1 || return 0
-  local images volumes count
+  local images count
   images=$(docker system df --format '{{.Type}}\t{{.Reclaimable}}' | awk -F'\t' '$1 == "Images" { print $2 }' | cut -d' ' -f1)
-  volumes=$(anonymousVolumes)
-  count=$(printf '%s' "$volumes" | grep -c . || true)
-  report docker "${images:-0B}" "unused images, build cache, $count anonymous volumes"
-  $apply || return 0
+  images=$(toKb "${images:-0}")
+  dockerVolumes=$(anonymousVolumes)
+  count=$(printf '%s' "$dockerVolumes" | grep -c . || true)
+  report docker "$(human "$images")" "unused images, build cache, $count anonymous volumes"
+  if [ "$images" -eq 0 ] && [ "$count" -gt 0 ]; then images=-; fi
+  queue docker "$images"
+}
+
+dockerApply() {
   docker system prune -a -f | tail -n1
-  [ -z "$volumes" ] || printf '%s\n' "$volumes" | xargs docker volume rm >/dev/null
+  [ -z "$dockerVolumes" ] || printf '%s\n' "$dockerVolumes" | xargs docker volume rm >/dev/null
 }
 
 npmStep() {
   has npm || return 0
-  local cache
-  cache=$(npm config get cache 2>/dev/null) || return 0
-  report npm "$(human "$(sizeKb "$cache")")" "npm cache, npx cache and logs"
-  $apply || return 0
+  local kb
+  npmCache=$(npm config get cache 2>/dev/null) || return 0
+  kb=$(sizeKb "$npmCache")
+  report npm "$(human "$kb")" "npm cache, npx cache and logs"
+  queue npm "$kb"
+}
+
+npmApply() {
   npm cache clean --force 2>/dev/null
-  rm -rf "${cache:?}/_npx" "${cache:?}/_logs"
+  rm -rf "${npmCache:?}/_npx" "${npmCache:?}/_logs"
 }
 
 goStep() {
   has go || return 0
-  report go "$(human "$(sizeKb "$(go env GOMODCACHE)" "$(go env GOCACHE)")")" "Go module and build caches"
-  $apply || return 0
+  local kb
+  kb=$(sizeKb "$(go env GOMODCACHE)" "$(go env GOCACHE)")
+  report go "$(human "$kb")" "Go module and build caches"
+  queue go "$kb"
+}
+
+goApply() {
   go clean -modcache -cache
 }
 
 gradleStep() {
   local caches="${GRADLE_USER_HOME:-$HOME/.gradle}/caches"
   [ -d "$caches" ] || return 0
-  report gradle "$(human "$(sizeKb "$caches")")" "Gradle caches"
-  $apply || return 0
+  local kb
+  kb=$(sizeKb "$caches")
+  report gradle "$(human "$kb")" "Gradle caches"
+  queue gradle "$kb"
+}
+
+gradleApply() {
+  local caches="${GRADLE_USER_HOME:-$HOME/.gradle}/caches"
   if pgrep -f GradleDaemon >/dev/null 2>&1; then
     echo "  gradle: skipped, a Gradle daemon is running. Stop it with: gradle --stop" >&2
     return 0
@@ -158,7 +213,7 @@ isPinned() {
 rustupStep() {
   has rustup || return 0
   local toolchains="${RUSTUP_HOME:-$HOME/.rustup}/toolchains"
-  local host default pinned name short remove=() names=""
+  local host default pinned name short names="" kb
   host=$(rustup show 2>/dev/null | sed -n 's/^Default host: //p')
   default=$(rustup default 2>/dev/null | cut -d' ' -f1)
   pinned=$(pinnedToolchains)
@@ -168,13 +223,17 @@ rustupStep() {
     [ -d "$toolchains/$name" ] || continue
     [ "$name" != "$default" ] && [ "$short" != stable ] || continue
     isPinned "$short" "$pinned" || isPinned "$name" "$pinned" && continue
-    remove+=("$name")
+    rustupRemove+=("$name")
     names="$names $short"
   done < <(rustup toolchain list 2>/dev/null)
-  [ ${#remove[@]} -gt 0 ] || return 0
-  report rustup "$(human "$(cd "$toolchains" && sizeKb "${remove[@]}")")" "unpinned toolchains:$names"
-  $apply || return 0
-  rustup toolchain uninstall "${remove[@]}"
+  [ ${#rustupRemove[@]} -gt 0 ] || return 0
+  kb=$(cd "$toolchains" && sizeKb "${rustupRemove[@]}")
+  report rustup "$(human "$kb")" "unpinned toolchains:$names"
+  queue rustup "$kb"
+}
+
+rustupApply() {
+  rustup toolchain uninstall "${rustupRemove[@]}"
 }
 
 jetbrainsCacheDir() {
@@ -196,18 +255,27 @@ oldJetbrainsCaches() {
 }
 
 jetbrainsStep() {
-  local old=()
-  while IFS= read -r path; do old+=("$path"); done < <(oldJetbrainsCaches)
-  [ ${#old[@]} -gt 0 ] || return 0
-  report jetbrains "$(human "$(sizeKb "${old[@]}")")" "$(printf '%s ' "${old[@]##*/}")"
-  $apply || return 0
-  rm -rf "${old[@]}"
+  local path kb
+  while IFS= read -r path; do jetbrainsOld+=("$path"); done < <(oldJetbrainsCaches)
+  [ ${#jetbrainsOld[@]} -gt 0 ] || return 0
+  kb=$(sizeKb "${jetbrainsOld[@]}")
+  report jetbrains "$(human "$kb")" "$(printf '%s ' "${jetbrainsOld[@]##*/}")"
+  queue jetbrains "$kb"
+}
+
+jetbrainsApply() {
+  rm -rf "${jetbrainsOld[@]}"
 }
 
 aptStep() {
   has apt-get || return 0
-  report apt "$(human "$(sizeKb /var/cache/apt/archives)")" "downloaded .deb packages"
-  $apply || return 0
+  local kb
+  kb=$(sizeKb /var/cache/apt/archives)
+  report apt "$(human "$kb")" "downloaded .deb packages"
+  queue apt "$kb"
+}
+
+aptApply() {
   asRoot apt-get clean
 }
 
@@ -216,7 +284,10 @@ journalStep() {
   local size
   size=$(journalctl --disk-usage 2>/dev/null | sed -n 's/.*take up \([^ ]*\) .*/\1/p') || true
   report journal "${size:-?}" "systemd journal (total), entries older than 2 weeks go"
-  $apply || return 0
+  queue journal -
+}
+
+journalApply() {
   asRoot journalctl --vacuum-time=2weeks
 }
 
@@ -233,27 +304,39 @@ staleTargets() {
 }
 
 targetsStep() {
-  local stale=() hint=""
-  while IFS= read -r path; do stale+=("$path"); done < <(staleTargets)
-  [ ${#stale[@]} -gt 0 ] || return 0
-  $targetsSelected || hint=", remove with: -y -s targets"
-  report targets "$(human "$(sizeKb "${stale[@]}")")" "Rust target/ dirs not built for $days+ days$hint"
-  local path shown
-  for path in "${stale[@]}"; do
+  local path shown kb hint=""
+  while IFS= read -r path; do staleDirs+=("$path"); done < <(staleTargets)
+  [ ${#staleDirs[@]} -gt 0 ] || return 0
+  $targetsSelected || hint=", kept unless named: -s targets"
+  kb=$(sizeKb "${staleDirs[@]}")
+  report targets "$(human "$kb")" "Rust target/ dirs not built for $days+ days$hint"
+  for path in "${staleDirs[@]}"; do
     # Not ${path/#"$HOME"/\~}: bash 3.2 (macOS /bin/bash) keeps the backslash
     shown=$path
     case $path in "$HOME"/*) shown=\~/"${path#"$HOME"/}" ;; esac
     printf '  %-10s %9s    %s\n' "" "$(human "$(sizeKb "$path")")" "$shown"
   done
-  $apply || return 0
-  rm -rf "${stale[@]}"
+  $targetsSelected || return 0
+  queue targets "$kb"
+}
+
+targetsApply() {
+  rm -rf "${staleDirs[@]}"
+}
+
+confirm() {
+  local answer
+  [ -t 0 ] || return 1
+  printf 'Clean up? [y/N] '
+  read -r answer || return 1
+  case $answer in [yY] | [yY][eE][sS]) return 0 ;; *) return 1 ;; esac
 }
 
 main() {
-  local steps="" step opt before
+  local steps="" step opt before after estimate
   while getopts ':ys:d:c:h' opt; do
     case $opt in
-      y) apply=true ;;
+      y) assumeYes=true ;;
       s) steps=${OPTARG//,/ } ;;
       d) days=$OPTARG ;;
       c) CODE_DIR=$OPTARG ;;
@@ -270,23 +353,36 @@ main() {
     case " $STEPS targets " in *" $step "*) ;; *) die "Unknown step: $step. See: disk-cleanup -h" ;; esac
     [ "$step" != targets ] || targetsSelected=true
   done
-  if [ -z "$steps" ]; then
-    steps=$STEPS
-    $apply || steps="$steps targets"
-  fi
+  [ -n "$steps" ] || steps="$STEPS targets"
 
   before=$(freeKb)
-  if $apply; then
-    echo "Cleaning up. Free: $(human "$before")"
-  else
-    echo "Preview, nothing is deleted. Apply with: disk-cleanup -y. Free: $(human "$before")"
-  fi
+  echo "Currently free: $(human "$before")"
+  echo "Can be cleaned up:"
   for step in $steps; do
     "${step}Step"
   done
-  if $apply; then
-    echo "Free: $(human "$before") -> $(human "$(freeKb)")"
+  if [ -z "$pending" ]; then
+    echo "Nothing to clean up."
+    return 0
   fi
+  estimate="~$(human $((before + totalKb)))"
+  $estimateOnly && estimate="$estimate or more"
+  echo "Free after cleanup: $estimate"
+
+  if ! $assumeYes && ! confirm; then
+    if [ -t 0 ]; then
+      echo "Nothing deleted."
+    else
+      echo "Nothing deleted. Clean up without asking: disk-cleanup -y"
+    fi
+    return 0
+  fi
+  for step in $pending; do
+    echo "Cleaning $step..."
+    "${step}Apply"
+  done
+  after=$(freeKb)
+  echo "Free after cleanup: $(human "$after") (was $(human "$before"), freed $(human $((after > before ? after - before : 0))))"
 }
 
 main "$@"
