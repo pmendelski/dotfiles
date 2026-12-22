@@ -104,7 +104,8 @@ return {
               watcher = "server",
             },
             rustfmt = {
-              overrideCommand = { "rustup", "run", "nightly", "rustfmt", "--edition", "2024" },
+              -- The rustup proxy, so the project's rust-toolchain.toml picks the rustfmt.
+              overrideCommand = { "rustfmt", "--edition", "2024" },
             },
             procMacro = {
               enable = true,

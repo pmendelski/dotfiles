@@ -83,8 +83,14 @@ brew install qrencode
 brew install ffmpegthumbnailer
 
 # Rust
-brew install rustup-init
-rustup-init -y --no-modify-path
+# Official installer, not brew: brew builds rustup and the whole Rust compiler
+# from source where no bottle exists (Intel Macs).
+if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+    sh -s -- -y --no-modify-path --default-toolchain stable
+else
+  "$HOME/.cargo/bin/rustup" update
+fi
 
 # Haskell
 curl --proto '=https' --tlsv1.2 -sSf https://get-ghcup.haskell.org |
@@ -134,7 +140,8 @@ mise use -g usage
 
 # DB Clients
 brew install --cask mongodb-compass
-brew install --cask dbeaver-community
+brew install --cask tableplus
+# brew install --cask dbeaver-community
 
 # gcloud
 # https://cloud.google.com/sdk/docs/install#mac

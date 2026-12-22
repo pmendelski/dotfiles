@@ -55,6 +55,13 @@ if command -v mise &>/dev/null; then
     eval "$(command mise env -s zsh "$@")"
   }
 fi
+# Rust comes from rustup, not mise: its proxies pick the toolchain per project from
+# rust-toolchain.toml. Placed before /usr/local/bin (which mise prepends) so Homebrew's
+# rust formula cannot shadow them.
+if [ -d "$HOME/.cargo/bin" ]; then
+  path=(${path:#$HOME/.cargo/bin})
+  path=($HOME/.cargo/bin $path)
+fi
 
 
 autoload -U +X bashcompinit && bashcompinit
