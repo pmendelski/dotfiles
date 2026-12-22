@@ -52,13 +52,14 @@ while IFS=$'\t' read -r client client_window client_flags client_width client_st
   [[ "$client_window" == "$window_id" ]] && continue
   [[ "$client_status" == on ]] && continue
   # Status line hidden (one window, .tmux.conf): show the chip as a message,
-  # right aligned. Messages paint the whole line in message-style first and
-  # ignore fill=, so pad the left with spaces in the terminal's own colors.
+  # right aligned. Messages fill the rest of the line with message-style's fill=
+  # (themes, full-width prompts), so pad the left with spaces in the terminal's
+  # own colors and reset fill= for any columns past the chip.
   pad=$(( client_width - chip_width ))
   (( pad < 0 )) && pad=0
   # No -d: lasts display-time (.tmux.conf), like every other tmux message
   tmux display-message -c "$client" \
-    "#[nobold,fg=terminal,bg=terminal]$(printf '%*s' "$pad" '')${toast}"
+    "#[nobold,fg=terminal,bg=terminal,fill=terminal]$(printf '%*s' "$pad" '')${toast}"
 done < <(tmux list-clients -F '#{client_name}	#{window_id}	#{client_flags}	#{client_width}	#{status}' 2>/dev/null)
 
 # Tab tint and inbox entry until the window is visited (cleared by tmux hooks)

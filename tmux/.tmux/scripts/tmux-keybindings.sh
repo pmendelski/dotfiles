@@ -119,7 +119,7 @@ _tmux_bindings() {
   cat <<'EOF'
 ── tmux  (<prefix> = C-a) ────────────────────────────────────────────────────
 <prefix> f        | tmux           | Switch windows in session  (ctrl-s: alpha · ctrl-r: recent)
-<prefix> F        | tmux           | Switch windows across all sessions
+<prefix> F        | tmux           | Switch windows across all sessions  (→ ←: into / out of session · ctrl-t: all windows)
 <prefix> a        | tmux           | AI pane picker
 <prefix> A        | tmux           | Jump to notification that matters most (! > ✗ > • > ✓)
 <prefix> e        | tmux           | Notification inbox  (ctrl-x: dismiss)
@@ -145,7 +145,7 @@ _tmux_bindings() {
 <prefix> X        | tmux           | Kill tmux server (confirm)
 F2                | tmux global    | Scratch terminal toggle
 F12               | tmux global    | This keybinding reference
-M-[  /  M-]       | tmux global    | Pane history: back / forward
+M-o  /  M-i       | tmux global    | Pane history: back / forward
 M-← → ↑ ↓         | tmux global    | Switch pane by direction
 PageUp / Down     | tmux global    | Scroll (enters copy mode, skips in vim)
 S-Up / S-Down     | tmux global    | Enter copy mode + scroll line
@@ -159,6 +159,7 @@ ctrl-r            | shell / fzf    | Search command history
 ctrl-t            | shell / fzf    | Find and insert file/dir path
 alt-c             | shell / fzf    | cd to directory
 ── fzf pickers ───────────────────────────────────────────────────────────────
+ctrl-t            | fzf pickers    | Switch mode / view
 ctrl-s            | fzf pickers    | Sort: alphabetical
 ctrl-r            | fzf pickers    | Sort: recent
 ctrl-/            | fzf pickers    | Cycle preview layout: right → down → hidden
@@ -180,14 +181,14 @@ esac
 # Build tab-switch bind and header
 extra_args=()
 if [ "$mode" = "editor" ]; then
-  fzf_header="  $editor  ·  alt-t: tmux  ·  Esc to close"
+  fzf_header="  $editor  ·  ctrl-t: tmux  ·  Esc to close"
   extra_args=(
-    --bind "alt-t:reload(\"$script\" tmux $editor)+change-header(  tmux · shell  ·  alt-t: $editor  ·  Esc to close)"
+    --bind "ctrl-t:reload(\"$script\" tmux $editor)+change-header(  tmux · shell  ·  ctrl-t: $editor  ·  Esc to close)"
   )
 elif [ -n "$editor" ]; then
-  fzf_header="  tmux · shell  ·  alt-t: $editor  ·  Esc to close"
+  fzf_header="  tmux · shell  ·  ctrl-t: $editor  ·  Esc to close"
   extra_args=(
-    --bind "alt-t:reload(\"$script\" $editor)+change-header(  $editor  ·  alt-t: tmux  ·  Esc to close)"
+    --bind "ctrl-t:reload(\"$script\" $editor)+change-header(  $editor  ·  ctrl-t: tmux  ·  Esc to close)"
   )
 else
   fzf_header="  tmux · shell  ·  Esc to close"
