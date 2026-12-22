@@ -62,7 +62,3 @@ if [ -d "$HOME/.cargo/bin" ]; then
   path=(${path:#$HOME/.cargo/bin})
   path=($HOME/.cargo/bin $path)
 fi
-
-
-autoload -U +X bashcompinit && bashcompinit
-complete -o nospace -C /usr/local/bin/mc mc

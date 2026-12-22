@@ -52,6 +52,7 @@ brew install ripgrep
 brew install bat
 brew install htop
 brew install shellcheck
+brew install luacheck
 brew install zoxide
 brew install cheat
 brew install ranger

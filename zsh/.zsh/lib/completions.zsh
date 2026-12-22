@@ -5,9 +5,8 @@ ZSH_COMP_DIR="$ZSH_TMP_DIR/comp"
 ZSH_COMPCACHE_DIR="$ZSH_COMP_DIR/cache"
 mkdir -p "$ZSH_COMPCACHE_DIR"
 
-# Add zsh-completions
-fpath=($ZSH_DIR/completions ~/.dotfiles-ext/zsh/completions $ZSH_DIR/plugins/*/(N) $ZSH_DIR/ohmyzsh/*/(N) $fpath)
-
+# Own completions first, zsh-completions last (fills gaps only)
+fpath=($ZSH_DIR/completions ~/.dotfiles-ext/zsh/completions $ZSH_DIR/plugins/*/(N) $ZSH_DIR/ohmyzsh/*/(N) $fpath $ZSH_DIR/deps/zsh-completions/src(N))
 
 # Initilize completion mechanism.
 # http://zsh.sourceforge.net/Doc/Release/Zsh-Modules.html#The-zsh_002fcomplist-Module
