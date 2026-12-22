@@ -2,7 +2,7 @@
 
 function __loadZshPlugin() {
   local -r plugin="$1"
-  local -r name="$(basename "$1")"
+  local -r name="${1:t}"
 
   if [ -r "$plugin/plugin.zsh" ]; then
     source "$plugin/plugin.zsh";

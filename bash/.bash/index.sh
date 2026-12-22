@@ -66,7 +66,9 @@ function __loadPath() {
     local dir
     while IFS= read -r dir || [ -n "$dir" ]; do
       dir="${dir%%#*}"
-      dir="$(echo "$dir" | xargs)"
+      # Trim whitespace without a subprocess: this runs per line on every shell start
+      dir="${dir#"${dir%%[![:space:]]*}"}"
+      dir="${dir%"${dir##*[![:space:]]}"}"
       [ -z "$dir" ] && continue
       [[ "$dir" != /* ]] && continue
       case ":$new_paths:" in

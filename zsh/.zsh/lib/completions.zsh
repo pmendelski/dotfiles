@@ -14,13 +14,16 @@ fpath=($ZSH_DIR/completions ~/.dotfiles-ext/zsh/completions $ZSH_DIR/plugins/*/(
 zmodload -i zsh/complist  # Import complist module
 autoload -U compinit      # Source compinit function
 local _zdump="$ZSH_COMP_DIR/.zcompdump-${HOST}-${ZSH_VERSION}"
-# Rebuild at most once per day; use cached dump otherwise (-C skips security check)
-if [[ -n ${_zdump}(N.mh+24) ]]; then
+# Full check at most once per day; use cached dump otherwise (-C skips the checks).
+# Array assignment, because globs do not expand inside [[ ]].
+local -a _zdumpStale=(${_zdump}(N.mh+24))
+if [[ ! -f "$_zdump" ]] || (( ${#_zdumpStale} )); then
   compinit -i -d "$_zdump"
+  touch "$_zdump" # compinit leaves an up-to-date dump untouched
 else
   compinit -C -d "$_zdump"
 fi
-unset _zdump
+unset _zdump _zdumpStale
 
 # Completion options
 # http://zsh.sourceforge.net/Doc/Release/Options.html#Completion-2

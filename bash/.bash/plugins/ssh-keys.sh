@@ -2,7 +2,9 @@
 
 # Load SSH keys whose passphrases are stored in macOS Keychain.
 # Uses Apple's ssh-add explicitly - Homebrew's openssh has no Keychain support.
-if [[ "$OSTYPE" == darwin* ]] && [ -n "$SSH_AUTH_SOCK" ] && [ -x /usr/bin/ssh-add ]; then
+# Only when the agent holds no keys: loading takes over a second, listing is instant.
+if [[ "$OSTYPE" == darwin* ]] && [ -n "$SSH_AUTH_SOCK" ] && [ -x /usr/bin/ssh-add ] &&
+  ! /usr/bin/ssh-add -l &>/dev/null; then
   /usr/bin/ssh-add --apple-load-keychain -q 2>/dev/null
 fi
 
@@ -14,7 +16,7 @@ ssh-generate-default-key() {
   ssh-setup-git-signing id_ed25519
 }
 
-# Store key passphrase in macOS Keychain, so the key is loaded on every shell start
+# Store key passphrase in macOS Keychain, so shells can load it into the agent
 ssh-keychain-add() {
   local -r key="${1:?Expected key name}"
   if [ -x /usr/bin/ssh-add ] && [[ "$OSTYPE" == darwin* ]]; then
