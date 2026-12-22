@@ -23,8 +23,8 @@ alias npm-please="rm -rf node_modules && rm -rf package-lock.json && npm i"
 
 # Easy way to update all npm dependencies
 function npm-modules-update {
-  if ! command -v ncu; then
-    npm i -g npm-modules-update
+  if ! command -v ncu &>/dev/null; then
+    npm i -g npm-check-updates
   fi
   ncu -u && npm-please
 }
