@@ -34,7 +34,7 @@ linkFile "yazi.toml" "$HOME/.config/yazi/yazi.toml"
 linkFile "yazi-theme.toml" "$HOME/.config/yazi/theme.toml"
 
 if [ "$SYSTYPE" == "macos" ]; then
-  linkFile "lazygit.yml" "$HOME/Library/Application\ Support/jesseduffield/lazygit/config.yml"
+  linkFile "lazygit.yml" "$HOME/Library/Application Support/lazygit/config.yml"
 fi
 
 printSuccess "Installed: common"

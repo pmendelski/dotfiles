@@ -95,7 +95,7 @@ elif [ -n "$BASH_VERSION" ]; then
   complete -F _kc kc
   _kn() {
     local curr_arg=${COMP_WORDS[COMP_CWORD]}
-    COMPREPLY=($(compgen -W "$(kn 2/dev/null)" -- $curr_arg))
+    COMPREPLY=($(compgen -W "$(kn 2>/dev/null)" -- $curr_arg))
   }
   complete -F _kn kn
 fi

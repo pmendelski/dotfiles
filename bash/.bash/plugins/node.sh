@@ -10,7 +10,7 @@ export NODE_REPL_MODE="sloppy"                 # Use sloppy mode by default, mat
 # http://www.2ality.com/2016/01/locally-installed-npm-executables.html
 function npmbin {
   (
-    PATH=$(npm bin):$PATH
+    PATH="$(npm root)/.bin:$PATH"
     eval "$*"
   )
 }
