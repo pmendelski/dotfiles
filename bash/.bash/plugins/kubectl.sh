@@ -88,14 +88,23 @@ if [ -n "${ZSH_VERSION-}" ]; then
   }
   compdef _kn kn
 elif [ -n "$BASH_VERSION" ]; then
+  # Complete from a newline separated list. Not compgen -W: it expands the words,
+  # so a name like $(cmd) from a kubeconfig or cluster would run.
+  _k_complete() {
+    local name
+    COMPREPLY=()
+    while IFS= read -r name; do
+      if [ -n "$name" ] && [[ "$name" == "${COMP_WORDS[COMP_CWORD]}"* ]]; then
+        COMPREPLY+=("$(printf '%q' "$name")")
+      fi
+    done <<<"$1"
+  }
   _kc() {
-    local curr_arg=${COMP_WORDS[COMP_CWORD]}
-    COMPREPLY=($(compgen -W "$(kc 2>/dev/null)" -- $curr_arg))
+    _k_complete "$(kc 2>/dev/null)"
   }
   complete -F _kc kc
   _kn() {
-    local curr_arg=${COMP_WORDS[COMP_CWORD]}
-    COMPREPLY=($(compgen -W "$(kn 2>/dev/null)" -- $curr_arg))
+    _k_complete "$(kn 2>/dev/null)"
   }
   complete -F _kn kn
 fi
