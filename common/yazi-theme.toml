@@ -1,0 +1,35 @@
+# https://yazi-rs.github.io/docs/configuration/theme
+# Only overrides; everything else falls back to Yazi's built-in theme, whose
+# colors come from the terminal palette (Ghostty: TokyoNight).
+
+# Flat blocks instead of the default pills (Nerd Font half circles U+E0B6 /
+# U+E0B4), like the tmux status line (tmux/.tmux/themes/tokyonight-simple.conf)
+
+[indicator]
+# Hovered file: a rectangular bar with a column of padding on each side.
+# The padding is drawn in the bar's color but not reversed, so a space would
+# leave an unhighlighted gap; a full block fills it with the bar color.
+padding = { open = "█", close = "█" }
+
+# Status line and tabs: TokyoNight (night) as its lualine theme uses it. The
+# defaults put the second block on ANSI "gray", which TokyoNight makes a pale
+# #a9b1d6. Mode blocks: dark text on the accent; second block: accent on
+# fg_gutter. Accents: normal blue, select magenta (like visual), unset red.
+
+[mode]
+normal_main = { fg = "#15161e", bg = "#7aa2f7", bold = true }
+normal_alt  = { fg = "#7aa2f7", bg = "#3b4261" }
+select_main = { fg = "#15161e", bg = "#bb9af7", bold = true }
+select_alt  = { fg = "#bb9af7", bg = "#3b4261" }
+unset_main  = { fg = "#15161e", bg = "#f7768e", bold = true }
+unset_alt   = { fg = "#f7768e", bg = "#3b4261" }
+
+[tabs]
+active   = { fg = "#15161e", bg = "#7aa2f7", bold = true }
+inactive = { fg = "#7aa2f7", bg = "#3b4261" }
+sep_inner = { open = "", close = "" }
+sep_outer = { open = "", close = "" }
+
+[status]
+sep_left  = { open = "", close = "" }
+sep_right = { open = "", close = "" }

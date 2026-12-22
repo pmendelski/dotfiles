@@ -1,0 +1,6 @@
+# https://yazi-rs.github.io/docs/configuration/yazi
+# Only overrides; everything else falls back to Yazi's built-in defaults.
+
+[mgr]
+# Yazi hides dotfiles by default (toggle with `.`)
+show_hidden = true

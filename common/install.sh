@@ -30,6 +30,8 @@ linkFile "bat.conf" "$HOME/.config/bat/config"
 linkFile "ranger.conf" "$HOME/.config/ranger/rc.conf"
 linkFile "ghostty.conf" "$HOME/.config/ghostty/config"
 linkFile "lazygit.yml" "$HOME/.config/lazygit/config.yml"
+linkFile "yazi.toml" "$HOME/.config/yazi/yazi.toml"
+linkFile "yazi-theme.toml" "$HOME/.config/yazi/theme.toml"
 
 if [ "$SYSTYPE" == "macos" ]; then
   linkFile "lazygit.yml" "$HOME/Library/Application\ Support/jesseduffield/lazygit/config.yml"
