@@ -135,7 +135,10 @@ if [ -n "$scope" ]; then
     END {
       if (file != "") close(file)
       for (i = 1; i <= n; i++) {
-        drill = "reload-sync(cat '\''" dir "/w." i "'\'')+change-prompt(" name[i] "> )" \
+        # fzf runs this string as actions: a session name (from a directory or
+        # branch) with ")+execute(...)" in it would run a command
+        safe = name[i]; gsub(/[^A-Za-z0-9_@\/ -]/, "_", safe)
+        drill = "reload-sync(cat '\''" dir "/w." i "'\'')+change-prompt(" safe "> )" \
           "+change-header(" hdr ")+clear-query+first"
         print ((i == cur) ? "▶" : " ") " " name[i], "=" name[i] ":", name[i], \
           drill, "backward-char", all, "" > (dir "/sessions")
