@@ -1,0 +1,26 @@
+# https://docs.atuin.sh/configuration/config/
+
+# Local only: no update checks; sync stays off unless `atuin register`/`login` is run
+update_check = false
+
+# Enter puts the command on the prompt for review instead of running it
+enter_accept = false
+
+# Up arrow stays with zsh-history-substring-search (zsh) and .inputrc (bash)
+bind_up_arrow = false
+
+# Search box at the top, newest entry right below it, older ones further down
+invert = true
+
+[keys]
+# Default prefix is ctrl-a, which tmux intercepts as its own prefix
+prefix = "x"
+# Arrow keys never close the search: by default moving past the newest entry (where
+# the selection starts), left at line start and right at line end all do
+scroll_exits = false
+exit_past_line_start = false
+accept_past_line_end = false
+
+[ui]
+# Default columns plus the exit code; -1 means unknown (imported) or still running
+columns = ["exit", "duration", "time", "command"]

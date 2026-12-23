@@ -26,6 +26,7 @@ linkFile() {
   printSuccess "Symlink: ${target//${HOME}/\~} → ${file//$HOME/\~}"
 }
 
+linkFile "atuin.toml" "$HOME/.config/atuin/config.toml"
 linkFile "bat.conf" "$HOME/.config/bat/config"
 linkFile "ranger.conf" "$HOME/.config/ranger/rc.conf"
 linkFile "ghostty.conf" "$HOME/.config/ghostty/config"

@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 
+# Atuin owns Ctrl-R when installed. An empty value stops fzf (bash and zsh) from
+# binding it, whatever order the plugins load in. Must be set before fzf loads.
+if command -v atuin >/dev/null 2>&1; then
+  export FZF_CTRL_R_COMMAND=""
+fi
+
 if [ -n "${BASH_VERSION}" ]; then
   if [ -f ~/.fzf.bash ]; then
     source ~/.fzf.bash

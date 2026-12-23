@@ -93,6 +93,11 @@ else
   "$HOME/.cargo/bin/rustup" update
 fi
 
+# Atuin - shell history
+# Release installer, not brew: brew has no bottle for Intel Macs. Re-run to update.
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/atuinsh/atuin/releases/latest/download/atuin-installer.sh |
+  ATUIN_UNMANAGED_INSTALL="$HOME/.local/bin" sh
+
 # Haskell
 curl --proto '=https' --tlsv1.2 -sSf https://get-ghcup.haskell.org |
   BOOTSTRAP_HASKELL_INSTALL_STACK=1 BOOTSTRAP_HASKELL_INSTALL_HLS=1 BOOTSTRAP_HASKELL_NONINTERACTIVE=1 sh
