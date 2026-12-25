@@ -45,7 +45,7 @@ __flexiPromptDefineSwitch Git GIT "$(hash git 2>/dev/null && echo 1)"
 __flexiPromptDefineSwitch Timer TIMER 5000
 # Add timestamp to prompt (date format)
 __flexiPromptDefineSwitch Timestamp TIMESTAMP 0
-# Add it to ~/.bash_exports (sample: PROMPT_DEFAULT_USERHOST="mendlik@dell")
+# Add it to ~/.bash_exports (sample: PROMPT_DEFAULT_USERHOST="user@host")
 __flexiPromptDefineSwitch DefaultUserHost PROMPT_DEFAULT_USERHOST ""
 
 unset -f __flexiPromptDefineSwitch
