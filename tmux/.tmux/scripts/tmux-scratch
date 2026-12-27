@@ -6,6 +6,10 @@
 
 SCRATCH_SESSION="_scratch"
 
+# tmux expands formats in -c and -d: without this a directory named "#(cmd)"
+# would run cmd
+_literal() { printf '%s' "${1//\#/##}"; }
+
 _win() { echo "w${1}"; }
 
 _close_popup() {
@@ -17,7 +21,8 @@ _close_popup() {
 }
 
 _ensure_window() {
-  local wid="$1" path="$2" win
+  local wid="$1" path win
+  path="$(_literal "$2")"
   win="$(_win "$wid")"
   if ! tmux has-session -t "=$SCRATCH_SESSION" 2>/dev/null; then
     tmux new-session -d -s "$SCRATCH_SESSION" -n "$win" -c "$path"
@@ -31,7 +36,8 @@ _ensure_window() {
 }
 
 _open() {
-  local wid="$1" path="$2"
+  local wid="$1" path
+  path="$(_literal "$2")"
   tmux display-popup -d "$path" -xC -yC -w80% -h80% -E "$0 attach '$wid'"
 }
 

@@ -121,6 +121,10 @@ _windows_for() {
     awk -F'\t' -v d="$1" '$3 == d' | sort -rn | cut -f2
 }
 
+# tmux expands formats in -c and in names: without this a worktree or branch
+# named "#(cmd)" would run cmd
+_literal() { printf '%s' "${1//\#/##}"; }
+
 _current_session() {
   tmux display-message -p -c "$client" '#{session_id}'
 }
@@ -172,15 +176,15 @@ _ensure_session() {
       if [ -z "$id" ]; then
         # -e on the session: windows added later get the variables too
         read -r id wid < <(tmux new-session -d -P -F '#{session_id} #{window_id}' \
-          -s "$name" -c "$dir" -n "$wname" "${env_args[@]}")
+          -s "$(_literal "$name")" -c "$(_literal "$dir")" -n "$wname" "${env_args[@]}")
         [ -n "$id" ] || return 1
       else
-        wid=$(tmux new-window -d -P -F '#{window_id}' -t "$id:" -c "$dir" -n "$wname")
+        wid=$(tmux new-window -d -P -F '#{window_id}' -t "$id:" -c "$(_literal "$dir")" -n "$wname")
       fi
       _run_in "$wid" "$wcmd"
     done < <(_template)
     if [ -z "$id" ]; then
-      id=$(tmux new-session -d -P -F '#{session_id}' -s "$name" -c "$dir" "${env_args[@]}") || return 1
+      id=$(tmux new-session -d -P -F '#{session_id}' -s "$(_literal "$name")" -c "$(_literal "$dir")" "${env_args[@]}") || return 1
     fi
   fi
   tmux set-option -t "$id" @worktree_path "$dir"
@@ -194,7 +198,7 @@ _open_ai_window() {
   [ "${#name}" -le 16 ] || name="…${name: -15}"
   _env_args "$1" "$2"
   wid=$(tmux new-window -d -P -F '#{window_id}' -t "$(_current_session):" \
-    -c "$1" -n "⎇$name" "${env_args[@]}") || return 1
+    -c "$(_literal "$1")" -n "$(_literal "⎇$name")" "${env_args[@]}") || return 1
   tmux set-option -w -t "$wid" @worktree_window "$1"
   _run_in "$wid" "$(_ai_command)"
   tmux switch-client -c "$client" -t "$wid"
