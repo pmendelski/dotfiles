@@ -147,7 +147,7 @@ _tmux_bindings() {
 F2                | tmux global    | Scratch terminal toggle
 F12               | tmux global    | This keybinding reference
 M-o  /  M-i       | tmux global    | Pane history: back / forward
-M-← → ↑ ↓         | tmux global    | Switch pane by direction
+M-← → ↑ ↓         | tmux global    | Switch pane by direction (← → go to the program in a single pane)
 PageUp / Down     | tmux global    | Scroll (enters copy mode, skips in vim)
 S-Up / S-Down     | tmux global    | Enter copy mode + scroll line
 EOF
@@ -159,6 +159,10 @@ _shell_bindings() {
 ctrl-r            | shell / fzf    | Search command history
 ctrl-t            | shell / fzf    | Find and insert file/dir path
 alt-c             | shell / fzf    | cd to directory
+── shell command line ────────────────────────────────────────────────────────
+ctrl/alt-← / →    | shell line     | Previous / next word (alt: only without other panes); → at the end takes a word of the suggestion
+→ / ctrl-e        | shell line     | At the end: take the whole suggestion
+ctrl-w / alt-d    | shell line     | Delete previous / next word
 ── fzf pickers ───────────────────────────────────────────────────────────────
 ctrl-t            | fzf pickers    | Switch mode / view
 ctrl-s            | fzf pickers    | Sort: alphabetical

@@ -62,7 +62,7 @@ tmux kill-session -t myname
 | `C-a "`       | **split** vertically |
 | `C-a %`       | **split** horizontally |
 | `C-a x`       | **kill** pane |
-| `A-<Arrow>`   | **go to** pane (custom, `C-a <Arrow>`) |
+| `A-<Arrow>`   | **go to** pane (custom, `C-a <Arrow>`); in a single pane left/right go to the program, e.g. word jumps |
 | `C-a q`       | **go to** pane by index |
 | `C-a o`       | **go to** next pane |
 | `C-a-<Arrow>` | **resize** current pane |
