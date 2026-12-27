@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
 
+# Per-window scratch terminal shown in a popup. Opening and closing an existing
+# one is done by the F2 binding in keybindings.conf without this script, because
+# every tmux call from a script adds a visible delay.
+
 SCRATCH_SESSION="_scratch"
 
 _win() { echo "w${1}"; }
-
-_is_open() {
-  local wid="$1" win
-  win="$(_win "$wid")"
-  tmux list-clients -F '#{session_name}:#{window_name}' 2>/dev/null \
-    | grep -qxF "${SCRATCH_SESSION}:${win}"
-}
 
 _close_popup() {
   local wid="$1" win client
@@ -34,24 +31,16 @@ _ensure_window() {
 }
 
 _open() {
-  local wid="$1" path="$2" win
-  win="$(_win "$wid")"
-  _ensure_window "$wid" "$path"
-  tmux display-popup -d "$path" -xC -yC -w80% -h80% -E \
-    "tmux attach-session -t '${SCRATCH_SESSION}:${win}'"
+  local wid="$1" path="$2"
+  tmux display-popup -d "$path" -xC -yC -w80% -h80% -E "$0 attach '$wid'"
 }
 
-toggle() {
-  local wid="${1#@}" path="$2" cur_session="$3"
-  if [ "$cur_session" = "$SCRATCH_SESSION" ]; then
-    tmux detach-client
-    return
-  fi
-  if _is_open "$wid"; then
-    _close_popup "$wid"
-  else
-    _open "$wid" "$path"
-  fi
+# Runs inside the popup, in the directory the popup was opened with. Slow path
+# of the F2 binding: only needed when the scratch window does not exist yet.
+attach() {
+  local wid="${1#@}"
+  _ensure_window "$wid" "$PWD"
+  exec tmux attach-session -t "=${SCRATCH_SESSION}:=$(_win "$wid")"
 }
 
 kill_scratch() {
@@ -76,18 +65,22 @@ kill_scratch() {
 }
 
 gc() {
-  local win wid live_windows
-  live_windows=$(tmux list-windows -a -F '#{window_id}' 2>/dev/null)
+  # One tmux call: this runs on every closed window. Scratch windows are named
+  # after the id of their outer window.
+  local win kills=()
   while IFS= read -r win; do
-    wid="${win#w}"
-    echo "$live_windows" | grep -q "^@${wid}$" ||
-      tmux kill-window -t "${SCRATCH_SESSION}:${win}" 2>/dev/null
-  done < <(tmux list-windows -t "$SCRATCH_SESSION" -F '#{window_name}' 2>/dev/null)
+    kills+=(kill-window -t "=${SCRATCH_SESSION}:=${win}" \;)
+  done < <(tmux list-windows -a -F '#{session_name} #{window_id} #{window_name}' 2>/dev/null |
+    awk -v s="$SCRATCH_SESSION" '
+      { live["w" substr($2, 2)] = 1 }
+      $1 == s && $3 ~ /^w[0-9]+$/ { scratch[$3] = 1 }
+      END { for (w in scratch) if (!(w in live)) print w }')
+  [ "${#kills[@]}" -eq 0 ] || tmux "${kills[@]}" 2>/dev/null
 }
 
 case "$1" in
-  toggle) toggle       "$2" "$3" "$4" ;;
+  attach) attach       "$2" ;;
   kill)   kill_scratch "$2" "$3" "$4" ;;
   gc)     gc ;;
-  *)      echo "Usage: $(basename "$0") toggle|kill <window_id> <path> <session_name>" >&2; exit 1 ;;
+  *)      echo "Usage: $(basename "$0") attach <window_id> | kill <window_id> <path> <session_name> | gc" >&2; exit 1 ;;
 esac

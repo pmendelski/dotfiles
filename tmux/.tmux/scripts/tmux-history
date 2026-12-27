@@ -19,41 +19,36 @@
 #   - the pane is no longer on screen (a late or intermediate event, e.g. the
 #     session switch before a picker selects the window).
 
+shopt -s extglob
+
 readonly HISTORY_OPT="@pane_history"
 readonly POS_OPT="@pane_history_pos"
 readonly LOCK="tmux-history"
 readonly MAX_HISTORY=50
 
-_get() { tmux show-option -gqv "$1" 2>/dev/null; }
-_set() { tmux set-option -g "$1" "$2"; }
-
-# One navigation fires up to three hooks at once: serialize load/modify/save
-_lock() {
-  tmux wait-for -L "$LOCK"
-  trap 'tmux wait-for -U "$LOCK"' EXIT
-}
-
-_pane_exists() {
-  tmux display-message -p -t "$1" '1' 2>/dev/null | grep -q '^1$'
-}
-
-# Active pane of the active window of an attached session
-_pane_visible() {
-  [ "$(tmux display-message -p -t "$1" \
-    '#{&&:#{pane_active},#{&&:#{window_active},#{session_attached}}}' 2>/dev/null)" = 1 ]
-}
-
+# Takes the lock and reads all state in one tmux call: each call costs a process,
+# and the keys wait for all of them. One navigation fires up to three hooks at
+# once, the lock serializes their load/modify/save.
+# Sets HIST, POS, CURRENT (window of client $1) and PANES, a "<pane> <window>
+# <visible>" line per pane. Visible: active pane of the active window of an
+# attached session. Hidden sessions (_scratch) never count as visible.
 _load() {
-  local raw len
-  raw=$(_get "$HISTORY_OPT")
-  if [ -z "$raw" ]; then
-    HIST=()
-  else
-    IFS=' ' read -ra HIST <<< "$raw"
-  fi
+  local client="${1:-}" raw len
+  {
+    IFS= read -r raw
+    IFS= read -r POS
+    IFS= read -r CURRENT
+    IFS= read -r -d "" PANES  # the rest; no process, unlike $(cat)
+  } < <(tmux wait-for -L "$LOCK" \; \
+    display-message -p "#{$HISTORY_OPT}" \; \
+    display-message -p "#{$POS_OPT}" \; \
+    display-message ${client:+-c "$client"} -p '#{window_id}' \; \
+    list-panes -a -F '#{pane_id} #{window_id} #{&&:#{!=:#{=1:session_name},_},#{&&:#{pane_active},#{&&:#{window_active},#{!=:#{session_attached},0}}}}' \
+    2>/dev/null)
+  trap 'tmux wait-for -U "$LOCK"' EXIT
 
+  IFS=' ' read -ra HIST <<< "$raw"
   len=${#HIST[@]}
-  POS=$(_get "$POS_OPT")
   POS="${POS:-0}"
 
   # Clamp position to valid range
@@ -66,11 +61,28 @@ _load() {
   fi
 }
 
+_pane_visible() {
+  [[ $'\n'"$PANES"$'\n' == *$'\n'"$1 "@+([0-9])" 1"$'\n'* ]]
+}
+
+# Sets WINDOW to the window of pane $1; fails when the pane is gone
+_window_of() {
+  local rest=$'\n'"$PANES"
+  WINDOW=""
+  [[ "$rest" == *$'\n'"$1 "* ]] || return 1
+  rest="${rest#*$'\n'"$1 "}"
+  WINDOW="${rest%% *}"
+}
+
+# Saves the state, moves client $2 (or the current one) to pane $1 if given
+# (session, window and pane in one step) and unlocks, in one tmux call
 _save() {
-  local str=""
-  [ "${#HIST[@]}" -gt 0 ] && str="${HIST[*]}"
-  _set "$HISTORY_OPT" "$str"
-  _set "$POS_OPT" "$POS"
+  local jump=()
+  [ -z "${1:-}" ] || jump=(switch-client ${2:+-c "$2"} -t "$1" \;)
+  tmux set-option -g "$HISTORY_OPT" "${HIST[*]}" \; \
+    set-option -g "$POS_OPT" "$POS" \; \
+    ${jump[@]+"${jump[@]}"} \
+    wait-for -U "$LOCK" 2>/dev/null && trap - EXIT
 }
 
 # Discard forward history, append pane $1 and move to it
@@ -97,18 +109,12 @@ _append() {
   POS=$(( ${#HIST[@]} - 1 ))
 }
 
-# Switch client $2 (or the current one) to pane $1: session, window and pane in one step
-_goto() {
-  tmux switch-client ${2:+-c "$2"} -t "$1" 2>/dev/null
-}
-
 _message() {
   tmux display-message ${2:+-c "$2"} "$1"
 }
 
 do_push() {
   local pid="$1"
-  _lock
   _load
   [ "${#HIST[@]}" -gt 0 ] && [ "${HIST[$POS]}" = "$pid" ] && return 0
   _pane_visible "$pid" || return 0
@@ -118,51 +124,35 @@ do_push() {
 
 # Move $1 (-1 back, +1 forward) to the nearest live entry and jump there
 _step() {
-  local dir="$1" client="$2" i target=""
-  _lock
-  _load
+  local dir="$1" client="$2" i
+  _load "$client"
   for (( i = POS + dir; i >= 0 && i < ${#HIST[@]}; i += dir )); do
-    if _pane_exists "${HIST[$i]}"; then
-      target="${HIST[$i]}"
+    if _window_of "${HIST[$i]}"; then
       POS=$i
-      break
+      _save "${HIST[$i]}" "$client"
+      return 0
     fi
   done
 
-  if [ -z "$target" ]; then
-    if [ "$dir" -lt 0 ]; then
-      _message "pane history: at beginning" "$client"
-    else
-      _message "pane history: at latest" "$client"
-    fi
-    return 0
+  if [ "$dir" -lt 0 ]; then
+    _message "pane history: at beginning" "$client"
+  else
+    _message "pane history: at latest" "$client"
   fi
-
-  _save
-  _goto "$target" "$client" || true
 }
 
 do_toggle() {
-  local client="$1" current win i target=""
-  _lock
-  _load
-  current=$(tmux display-message ${client:+-c "$client"} -p '#{window_id}' 2>/dev/null)
-  for (( i = POS; i >= 0; i-- )); do
-    win=$(tmux display-message -p -t "${HIST[$i]}" '#{window_id}' 2>/dev/null) || continue
-    if [ -n "$win" ] && [ "$win" != "$current" ]; then
-      target="${HIST[$i]}"
-      break
+  local client="$1" i target
+  _load "$client"
+  for (( i = POS; i >= 0 && i < ${#HIST[@]}; i-- )); do
+    target="${HIST[$i]}"
+    if _window_of "$target" && [ "$WINDOW" != "$CURRENT" ]; then
+      _append "$target"
+      _save "$target" "$client"
+      return 0
     fi
   done
-
-  if [ -z "$target" ]; then
-    _message "pane history: no other window" "$client"
-    return 0
-  fi
-
-  _append "$target"
-  _save
-  _goto "$target" "$client" || true
+  _message "pane history: no other window" "$client"
 }
 
 case "${1:-}" in

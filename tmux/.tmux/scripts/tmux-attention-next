@@ -7,23 +7,26 @@
 #
 # Usage: tmux-attention-next [client]   (client: tmux client to switch, e.g. #{client_name})
 
-. "$(dirname "${BASH_SOURCE[0]}")/tmux-ui.sh"
+. "${BASH_SOURCE[0]%/*}/tmux-ui.sh"
 
 client="${1:-}"
 
 # Unit separator, not tab: read merges consecutive tabs (whitespace), which
 # would shift the fields of windows whose options are unset
 us=$'\x1f'
-target=$(
-  tmux list-windows -a \
-    -F "#{@attention}$us#{@attention_type}$us#{@attention_at}$us#{?#{@attention_pane},#{@attention_pane},#{window_id}}" \
-    2>/dev/null |
-    while IFS="$us" read -r badge type at pane; do
-      [ -n "$badge" ] || continue
-      ui_state "$type"
-      printf '%s\t%s\t%s\n' "$UI_TIER" "${at:-0}" "$pane"
-    done | sort -t$'\t' -k1,1n -k2,2n | head -1 | cut -f3
-)
+target="" best_tier="" best_at=""
+# Compared here, not by sort: the key waits for every process
+while IFS="$us" read -r badge type at pane; do
+  [ -n "$badge" ] || continue
+  ui_state "$type"
+  at="${at:-0}"
+  if [ -z "$target" ] || [ "$UI_TIER" -lt "$best_tier" ] ||
+    { [ "$UI_TIER" -eq "$best_tier" ] && [ "$at" -lt "$best_at" ]; }; then
+    target=$pane best_tier=$UI_TIER best_at=$at
+  fi
+done < <(tmux list-windows -a \
+  -F "#{@attention}$us#{@attention_type}$us#{@attention_at}$us#{?#{@attention_pane},#{@attention_pane},#{window_id}}" \
+  2>/dev/null)
 
 if [ -z "$target" ]; then
   tmux display-message ${client:+-c "$client"} "No windows awaiting attention"

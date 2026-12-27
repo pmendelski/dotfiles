@@ -21,19 +21,33 @@ esac
 
 # Pane the finder was opened from: inside a popup tmux resolves this via the
 # popup's client ($TMUX_PANE is unset there, formats in the command are not expanded)
-origin=$(tmux display-message -p '#{session_name}:#{window_index}.#{pane_index}' 2>/dev/null)
+# Sets origin, and pane_data to a line per pane
+_load_panes() {
+  {
+    IFS= read -r origin
+    pane_data=$(cat)
+  } < <(tmux display-message -p '#{session_name}:#{window_index}.#{pane_index}' \; list-panes -a \
+    -F "#{session_name}:#{window_index}.#{pane_index}	#{pane_pid}	#{session_name}:#{window_name}#{?#{>:#{window_panes},1},.#{pane_index},}	#{window_activity}	#{pane_current_path}" \
+    2>/dev/null)
+}
+
+# Outputs: pid ppid name of every process, then, after a --- line, pid args of
+# those that may be $kind. pgrep for the args: on macOS ps takes several times
+# longer once it is asked for args or for given pids. -a: with args on Linux,
+# where macOS has it with -lf (there -a only keeps pgrep's ancestors listed).
+_processes() {
+  exec 3< <(pgrep -alf "$kind" 2>/dev/null)  # runs while ps does
+  ps -A -o pid=,ppid=,ucomm= 2>/dev/null
+  echo ---
+  cat <&3
+}
 
 # Outputs: activity_time TAB name TAB display TAB target
 _collect_panes() {
-  pane_data=$(tmux list-panes -a \
-    -F "#{session_name}:#{window_index}.#{pane_index}	#{pane_pid}	#{session_name}:#{window_name}#{?#{>:#{window_panes},1},.#{pane_index},}	#{window_activity}	#{pane_current_path}" \
-    2>/dev/null)
-
+  _load_panes
   [ -n "$pane_data" ] || return 1
 
-  ps_out=$(ps -A -o pid=,ppid=,args= 2>/dev/null)
-
-  printf '%s\n---\n%s\n' "$pane_data" "$ps_out" | awk -v kind="$kind" -v home="$HOME" -v now="$(date +%s)" -v origin="$origin" '
+  { printf '%s\n---\n' "$pane_data"; _processes; } | awk -v kind="$kind" -v home="$HOME" -v now="$(date +%s)" -v origin="$origin" '
     /^---$/ { phase++; next }
     phase == 0 {
       n = split($0, f, "\t")
@@ -42,9 +56,10 @@ _collect_panes() {
       }
       next
     }
-    phase == 1 {
-      parent[$1]=$2  # every process: the walk up to the pane crosses non-matching ones
-      prog = $3; sub(/.*\//, "", prog)
+    # Every process: the walk up to the pane crosses non-matching ones
+    phase == 1 { parent[$1]=$2; next }
+    phase == 2 {
+      prog = $2; sub(/.*\//, "", prog)
       if (prog != kind) next
       if (kind == "nvim" && $0 ~ / --(embed|headless)( |$)/) next
       if (kind == "ssh" && $0 ~ /\[mux\]/) next  # ControlMaster helper
@@ -53,12 +68,12 @@ _collect_panes() {
     # Files/flags nvim was started with (everything after argv[0])
     function nvim_args(    i, s) {
       s = ""
-      for (i = 4; i <= NF; i++) s = s (s == "" ? "" : " ") $i
+      for (i = 3; i <= NF; i++) s = s (s == "" ? "" : " ") $i
       return s
     }
     # First positional ssh argument, skipping options and their values
     function ssh_host(    i, a) {
-      for (i = 4; i <= NF; i++) {
+      for (i = 3; i <= NF; i++) {
         a = $i
         if (a ~ /^-[BbcDEeFIiJLlmOoPpQRSWw]$/) { i++; continue }
         if (a ~ /^-/) continue

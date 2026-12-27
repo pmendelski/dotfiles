@@ -40,9 +40,12 @@ ui_state() {
   esac
 }
 
+# The helpers below set REPLY instead of printing: the pickers call them several
+# times per row, and a $(...) for each would be a process each.
+
 # ui_ansi <colour> <text>: text in a 256-color ANSI color (for fzf --ansi)
 ui_ansi() {
-  printf '\e[38;5;%sm%s\e[0m' "$1" "$2"
+  printf -v REPLY '\e[38;5;%sm%s\e[0m' "$1" "$2"
 }
 
 # ui_glyph <type>: the state's glyph in ANSI colors
@@ -58,17 +61,17 @@ ui_label() {
     WAIT) ui_state permission; ui_ansi "$UI_COLOUR" "[WAIT]" ;;
     IDLE) ui_state "done"; ui_ansi "$UI_COLOUR" "[IDLE]" ;;
     BUSY) ui_ansi "$UI_DIM" "[BUSY]" ;;
-    *)    printf '      ' ;;
+    *)    REPLY='      ' ;;
   esac
 }
 
 # ui_ago <seconds>: 42s, 5m, 3h, 2d
 ui_ago() {
   local -r s=$(( $1 < 0 ? 0 : $1 ))
-  if   [ "$s" -lt 60 ];     then printf '%ss' "$s"
-  elif [ "$s" -lt 3600 ];   then printf '%sm' $(( s / 60 ))
-  elif [ "$s" -lt 172800 ]; then printf '%sh' $(( s / 3600 ))
-  else                           printf '%sd' $(( s / 86400 ))
+  if   [ "$s" -lt 60 ];     then REPLY="${s}s"
+  elif [ "$s" -lt 3600 ];   then REPLY="$(( s / 60 ))m"
+  elif [ "$s" -lt 172800 ]; then REPLY="$(( s / 3600 ))h"
+  else                           REPLY="$(( s / 86400 ))d"
   fi
 }
 

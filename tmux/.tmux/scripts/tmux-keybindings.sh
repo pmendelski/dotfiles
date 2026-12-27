@@ -4,8 +4,9 @@
 # $2: editor to return to (only used when $1 = tmux)
 
 script="$0"
-# $1 used by fzf reload (nvim/vim/tmux); temp file written by tmux run-shell for initial call
-view="${1:-$(cat /tmp/tmux-f12-pane-cmd 2>/dev/null)}"
+# $1 used by fzf reload (nvim/vim/tmux); inside a popup tmux resolves the format
+# via the popup's client, so it is the program of the pane F12 was pressed in
+view="${1:-$(tmux display-message -p '#{pane_current_command}' 2>/dev/null)}"
 back="${2:-}"
 
 _nvim_bindings() {

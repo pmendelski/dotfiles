@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Loads tmux-copycat without its cost on the copy mode keys. The plugin wraps
+# every key that leaves copy mode (q, y, Enter, ...) and n / N in a script, a
+# visible delay on each press, although the script only matters after a copycat
+# search. Here the wrapper runs only while a pane is in copycat mode (the
+# plugin counts those in @copycat_counter), else tmux runs the plain command.
+
+copycat="$HOME/.tmux/deps/tmux-copycat/copycat.tmux"
+[ -x "$copycat" ] || exit 0
+
+table=copy-mode-vi
+[ "$(tmux show-options -gwv mode-keys)" = vi ] || table=copy-mode
+
+plain=$(tmux list-keys -T "$table")
+"$copycat"
+
+# list-keys lines are config: bind-key [-r] -T <table> <key> <command>. A config
+# reload finds the keys already done: they start with if-shell and are skipped.
+{ printf '%s\n---\n' "$plain"; tmux list-keys -T "$table"; } | awk '
+  /^---$/ { wrapped = 1; next }
+  !match($0, /^bind-key +(-r +)?-T +[^ ]+ +[^ ]+ +/) { next }
+  {
+    bind = substr($0, 1, RLENGTH); command = substr($0, RLENGTH + 1)
+    # Commands of a list are separated by \; in list-keys, by ; inside braces
+    gsub(/ \\; /, " ; ", command)
+  }
+  !wrapped { if (command !~ /copycat/) plain[bind] = command; next }
+  command ~ /^run-shell "tmux .*copycat_/ && bind in plain {
+    print bind "if-shell -F \"#{@copycat_counter}\" { " command " } { " plain[bind] " }"
+  }' | tmux source-file -

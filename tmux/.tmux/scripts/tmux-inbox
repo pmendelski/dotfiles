@@ -14,7 +14,7 @@ script="$0"
 
 # Outputs: display TAB target_pane TAB window_id, newest first
 _list() {
-  local now us=$'\x1f'
+  local now glyph ago us=$'\x1f'
   now=$(date +%s)
   # Unit separator, not tab: read merges consecutive tabs (whitespace), which
   # would shift the fields of windows whose options are unset
@@ -23,9 +23,12 @@ _list() {
     2>/dev/null |
     while IFS="$us" read -r at badge type pane window where msg; do
       [ -n "$badge" ] || continue
+      ui_glyph "$type"; glyph=$REPLY
+      ui_ago $(( now - ${at:-now} )); ago=$REPLY
+      printf -v where '%-20s' "$where"
+      ui_ansi "$UI_DIM" "$where"
       printf '%s\t%s %3s  %s  %s\t%s\t%s\n' "${at:-0}" \
-        "$(ui_glyph "$type")" "$(ui_ago $(( now - ${at:-now} )))" \
-        "$(ui_ansi "$UI_DIM" "$(printf '%-20s' "$where")")" "$msg" "$pane" "$window"
+        "$glyph" "$ago" "$REPLY" "$msg" "$pane" "$window"
     done | sort -t$'\t' -k1,1rn | cut -f2-
 }
 

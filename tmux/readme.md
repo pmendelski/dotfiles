@@ -17,7 +17,7 @@
 | `C-[`         | **copy Mode** enters copy mode |
 | `:`           | **command mode** |
 | `C-a z/Z`     | **zen mode** toggle (Z hides status) |
-| `C-a a`       | **scratch** popup (custom) |
+| `F2`          | **scratch** popup, one per window (custom) |
 | `C-a X`       | **kill-server** (custom) |
 
 ### Sessions

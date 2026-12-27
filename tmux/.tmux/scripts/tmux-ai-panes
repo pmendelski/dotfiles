@@ -40,11 +40,15 @@ _agy_conversations() {
     /^n.*\/presence\/.*\.lock$/ { n = split($0, a, "/"); sub(/\.lock$/, "", a[n]); print pid, a[n] }'
 }
 
-# Title from the last custom-title entry on stdin, else the last ai-title one.
-# awk, not jq: a jq start per session doubled the finder's run time.
-_claude_title_line() {
-  grep -F -e '"type":"custom-title"' -e '"type":"ai-title"' |
-    awk '
+# Titles from transcripts: for each file the last custom-title entry on it, else
+# the last ai-title one. Outputs: session_id title. $@: tail options and files,
+# more than one, so that tail names each file in a "==> path <==" header.
+# One pass over all files and awk, not jq: processes per session dominated the
+# finder's run time.
+_claude_titles() {
+  tail "$@" 2>/dev/null |
+    LC_ALL=C grep -a -F -e '"type":"custom-title"' -e '"type":"ai-title"' -e '==> ' |
+    LC_ALL=C awk '
       function title(line,    v) {
         if (!match(line, /"(customTitle|aiTitle)":"([^"\\]|\\.)*"/)) return ""
         v = substr(line, RSTART, RLENGTH)
@@ -53,31 +57,41 @@ _claude_title_line() {
         gsub(/\|/, " ", v)
         return v
       }
+      function flush(    t) {
+        t = title(c != "" ? c : a)
+        if (sid != "" && t != "") print sid, t
+        a = c = ""
+      }
+      /^==> .* <==$/ {
+        flush()
+        sid = $0; sub(/ <==$/, "", sid); sub(/.*\//, "", sid); sub(/\.jsonl$/, "", sid)
+        next
+      }
       /"type":"custom-title"/ { c = $0 }
-      { a = $0 }
-      END { print title(c != "" ? c : a) }'
+      /"type":"(custom|ai)-title"/ { a = $0 }
+      END { flush() }'
 }
 
-# Human-readable title of Claude session $1 ($2: nameSource, $3: name from its
-# session file): a name you set wins; else the transcript's last /rename
-# (custom-title) or generated (ai-title) entry; else the derived name.
-_claude_title() {
-  local sid="$1" src="$2" name="$3" d f title
-  if [ "$src" != "derived" ] && [ "$src" != "-" ] && [ -n "$name" ]; then
-    printf '%s' "$name"; return
-  fi
-  for d in "${claude_dirs[@]}"; do
-    for f in "$d"/projects/*/"$sid".jsonl; do
-      [ -f "$f" ] || continue
-      # Transcripts reach many MB; ai-title is re-written almost every turn, so the
-      # tail nearly always has one. Scan the whole file only when it does not.
-      title=$(tail -c 262144 "$f" | _claude_title_line)
-      [ -n "$title" ] || title=$(_claude_title_line < "$f")
-      [ -n "$title" ] && name=$title
-      break 2
+# Outputs "session_id title" for the Claude sessions $@
+_claude_transcript_titles() {
+  local sid d f titles files=() missing=()
+  for sid in "$@"; do
+    for d in "${claude_dirs[@]}"; do
+      for f in "$d"/projects/*/"$sid".jsonl; do
+        [ -f "$f" ] && files+=("$f") && break 2
+      done
     done
   done
-  printf '%s' "$name"
+  [ "${#files[@]}" -gt 0 ] || return 0
+  # Transcripts reach many MB; ai-title is re-written almost every turn, so the
+  # tail nearly always has one. Scan the whole file only when it does not.
+  titles=$(_claude_titles -c 262144 "${files[@]}" /dev/null)
+  [ -z "$titles" ] || printf '%s\n' "$titles"
+  for f in "${files[@]}"; do
+    sid="${f##*/}"; sid="${sid%.jsonl}"
+    case $'\n'"$titles" in *$'\n'"$sid "*) ;; *) missing+=("$f") ;; esac
+  done
+  [ "${#missing[@]}" -eq 0 ] || _claude_titles -n +1 "${missing[@]}" /dev/null
 }
 
 # Title of the most recently modified conversation agy process $1 has open
@@ -120,7 +134,13 @@ _collect_panes() {
 
   [ -n "$pane_data" ] || return 1
 
-  ps_out=$(ps -A -o pid=,ppid=,comm= 2>/dev/null)
+  # Claude's process may be named after its version or runtime (2.1.356, node):
+  # its argv[0] tells. pgrep and ucomm, because on macOS ps takes several times
+  # longer once it is asked for args, comm or given pids. -a: with args on
+  # Linux, where macOS has it with -lf (there -a only keeps ancestors listed).
+  exec 3< <(pgrep -alf claude 2>/dev/null)  # runs while ps does
+  ps_out=$(ps -A -o pid=,ppid=,ucomm= 2>/dev/null)
+  claude_out=$(awk '$2 ~ /claude/ { print $1 }' <&3)
 
   # pid status updated_at_seconds session_id name_source name (last: may contain spaces)
   session_data=""
@@ -133,7 +153,7 @@ _collect_panes() {
       "${session_files[@]}" 2>/dev/null)
   fi
 
-  ai_panes=$(printf '%s\n---\n%s\n---\n%s\n' "$pane_data" "$ps_out" "$session_data" | awk '
+  ai_panes=$(printf '%s\n---\n%s\n---\n%s\n---\n%s\n' "$pane_data" "$ps_out" "$session_data" "$claude_out" | awk '
     BEGIN { FS=" " }
     /^---$/ { phase++; next }
     phase == 0 {
@@ -148,6 +168,7 @@ _collect_panes() {
       name = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ [^ ]+ ?/, "", name)
       name_of[$1] = $4 "|" $5 "|" name
     }
+    phase == 3 && ($1 in cmd) { cmd[$1] = "claude" }
     # Walk up from pid (itself included: claude may be the pane process) to the
     # pane that owns it; print it once.
     function emit(pid, ai, status, ts, name,    cur, i) {
@@ -180,6 +201,16 @@ _collect_panes() {
   agy_pids=$(printf '%s\n' "$ai_panes" | awk -F'|' '$4 == "agy" { print $7 }' | paste -sd, -)
   agy_convs=$(_agy_conversations "$agy_pids")
 
+  # A name you set wins over the transcript's title, else the derived name is the last resort
+  title_sids=()
+  while IFS='|' read -r _ _ _ ai _ _ _ _ ai_sid ai_name_src ai_name; do
+    [ "$ai" = "claude" ] && [ -n "$ai_sid" ] || continue
+    case "$ai_name_src" in derived | -) ;; *) [ -z "$ai_name" ] || continue ;; esac
+    title_sids+=("$ai_sid")
+  done <<< "$ai_panes"
+  titles=""
+  [ "${#title_sids[@]}" -eq 0 ] || titles=$'\n'$(_claude_transcript_titles "${title_sids[@]}")$'\n'
+
   now=$(date +%s)
   # Pane the finder was opened from: inside a popup tmux resolves this via the
   # popup's client ($TMUX_PANE is unset there, formats in the command are not expanded)
@@ -192,7 +223,9 @@ _collect_panes() {
       ai_ts=$(_agy_activity "$ai_pid" "$agy_convs")
       ai_name=$(_agy_title "$ai_pid" "$agy_convs")
     elif [ "$ai" = "claude" ]; then
-      ai_name=$(_claude_title "$ai_sid" "$ai_name_src" "$ai_name")
+      case "$titles" in
+        *$'\n'"$ai_sid "*) ai_name="${titles#*$'\n'"$ai_sid "}"; ai_name="${ai_name%%$'\n'*}" ;;
+      esac
     fi
 
     priority=1
@@ -220,20 +253,20 @@ _collect_panes() {
     esac
     [ -n "$ai_ts" ] && activity_time=$ai_ts
 
-    ago=$(ui_ago $(( now - activity_time )))
+    ui_ago $(( now - activity_time )); ago=$REPLY
 
     # State label colored like the matching badge (tmux-ui.sh)
     label="${badge//[][ ]/}"
-    badge=$(ui_label "$label")
+    ui_label "$label"; badge=$REPLY
 
     # Notification glyph (attention: its @attention_type), as in the inbox
-    if [ -n "$attention" ]; then attention=$(ui_glyph "$attention"); else attention=" "; fi
+    if [ -n "$attention" ]; then ui_glyph "$attention"; attention=$REPLY; else attention=" "; fi
 
     # ▶ the pane the finder was opened from, · another pane of its session
     # (not •: that is the glyph for a notice)
     marker=" "
     if [ "$target" = "$origin" ]; then marker="▶"
-    elif [ "${target%:*}" = "${origin%:*}" ]; then marker=$(ui_ansi "$UI_MUTED" "·")
+    elif [ "${target%:*}" = "${origin%:*}" ]; then ui_ansi "$UI_MUTED" "·"; marker=$REPLY
     fi
 
     # Location padded so titles (last: any length, fzf clips) line up

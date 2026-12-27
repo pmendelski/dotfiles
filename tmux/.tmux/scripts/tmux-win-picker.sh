@@ -37,14 +37,11 @@ _collect_windows() {
   fi
   # Window the finder was opened from: inside a popup tmux resolves this via the
   # popup's client ($TMUX_PANE is unset there, formats in the command are not expanded)
-  current=$(tmux display-message -p '#{session_name}:#{window_index}.#{pane_index}' 2>/dev/null)
-  window="${current##*:}"
-  current="${current%:*}:${window%.*}"
-
-  tmux list-windows "${list_args[@]}" \
+  # Same tmux call as the list; the first line read by awk
+  tmux display-message -p '#{session_name}:#{window_index}' \; list-windows "${list_args[@]}" \
     -F "#{window_activity}	#{session_name}	#{window_index}	#{window_name}	#{window_panes}	#{pane_current_command}	#{pane_current_path}" \
     2>/dev/null \
-  | awk -F'\t' -v all="$scope" -v current="$current" -v cur_session="${current%:*}" -v home="$HOME" -v now="$(date +%s)" '
+  | awk -F'\t' -v all="$scope" -v home="$HOME" -v now="$(date +%s)" '
     function ago(t,    e) {
       e = now - t; if (e < 0) e = 0
       if (e < 60) return e "s"
@@ -52,6 +49,7 @@ _collect_windows() {
       if (e < 172800) return int(e / 3600) "h"
       return int(e / 86400) "d"
     }
+    NR == 1 { current = cur_session = $0; sub(/:[^:]*$/, "", cur_session); next }
     NF >= 7 {
       if (all != "" && substr($2, 1, 1) == "_") next
       n++
