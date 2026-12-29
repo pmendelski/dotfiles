@@ -31,7 +31,6 @@ brew install less
 brew install gnupg
 brew install httpie
 brew install openssh
-brew install neovim
 brew install vim
 brew install lua
 brew install lynx
@@ -143,6 +142,7 @@ brew link ffmpeg-full imagemagick-full -f --overwrite
 # Mise
 brew install mise
 mise use -g usage
+mise use -g neovim@stable
 
 # DB Clients
 brew install --cask mongodb-compass
