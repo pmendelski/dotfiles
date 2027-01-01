@@ -17,3 +17,24 @@ reads when `settings.json` leaves the key unset:
 # Start Remote Control in every session (desktop only, not on servers)
 jq '.remoteControlAtStartup = true' ~/.claude.json > ~/.claude.json.tmp && mv ~/.claude.json.tmp ~/.claude.json
 ```
+
+## Continue after a usage limit
+
+Claude Code continues by itself after a usage limit resets, but
+[not in Remote Control sessions](https://code.claude.com/docs/en/interactive-mode#start-a-wait-yourself).
+`hooks/limit-resume.py` covers those: after the reset it types a "continue" prompt into the
+session's tmux pane. It leaves the session alone if it already moved on, if Claude Code is
+waiting by itself, or if the prompt holds a draft. Limits and timings are constants at the top
+of the script.
+
+Off by default, because sessions then run and use quota unattended. Enable it per machine:
+
+```sh
+echo 'export CLAUDE_LIMIT_RESUME=1' >> ~/.bash_exports  # new shells
+tmux set-environment -g CLAUDE_LIMIT_RESUME 1           # sessions that already run in tmux
+```
+
+- Turn off now, including waits in progress: `tmux set-environment -g CLAUDE_LIMIT_RESUME 0`
+- One session only: `CLAUDE_LIMIT_RESUME=0 claude`
+- Log: `~/.claude/cache/limit-resume/log`
+- Tests: `python3 ai/claude/tests/limit_resume_test.py`

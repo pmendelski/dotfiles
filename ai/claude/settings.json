@@ -71,6 +71,17 @@
         ]
       }
     ],
+    "StopFailure": [
+      {
+        "matcher": "rate_limit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/limit-resume.py"
+          }
+        ]
+      }
+    ],
     "Notification": [
       {
         "hooks": [
