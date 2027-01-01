@@ -50,7 +50,11 @@ fi
 
 # Local notifications (skipped while the terminal is focused: tmux toast/tab tint suffice)
 if [[ "$focused" == 0 ]]; then
-  terminal-notifier -title "$title" -message "$display" -activate 'com.mitchellh.ghostty' 2>/dev/null
+  # A click opens the terminal and, for an agent in tmux, its pane
+  click=()
+  [[ -n "$where" ]] && click=(-execute "TMUX='$TMUX' '$HOME/.tmux/scripts/tmux-goto-pane' '$TMUX_PANE'")
+  terminal-notifier -title "$title" -message "$display" -activate 'com.mitchellh.ghostty' \
+    ${click[@]+"${click[@]}"} 2>/dev/null
   afplay "/System/Library/Sounds/${sound}" 2>/dev/null
 fi
 
@@ -60,6 +64,6 @@ chat="${TELEGRAM_AI_CHAT_ID:-$TELEGRAM_CHAT_ID}"
 if [[ -n "$session_id" && -f "$HOME/.claude/remote-sessions/$session_id" ]] &&
   [[ -n "$token" && -n "$chat" ]]; then
   curl -s -X POST "https://api.telegram.org/bot${token}/sendMessage" \
-    -d chat_id="${chat}" \
-    -d text="${where:+$where: }$display" 2>/dev/null || true
+    --data-urlencode chat_id="${chat}" \
+    --data-urlencode text="${where:+$where: }$display" 2>/dev/null || true
 fi

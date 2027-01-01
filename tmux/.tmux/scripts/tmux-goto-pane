@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Show a pane in the tmux client used last. Runs when a desktop notification is
+# clicked (ai/notify.sh), so outside tmux and with a bare PATH.
+# Usage: tmux-goto-pane <pane_id>
+PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin"
+
+pane="${1:?usage: tmux-goto-pane <pane_id>}"
+# Popups are clients too, of hidden sessions (_scratch): skip them
+client=$(tmux list-clients -f '#{!=:#{=1:session_name},_}' -F '#{client_activity} #{client_name}' 2>/dev/null |
+  sort -rn | awk 'NR == 1 { print $2 }')
+[ -n "$client" ] || exit 0
+tmux switch-client -c "$client" -t "$pane" 2>/dev/null || exit 0
