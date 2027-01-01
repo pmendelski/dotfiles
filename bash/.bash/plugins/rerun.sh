@@ -18,7 +18,7 @@ rerun() {
   local -r action="$*"
   if [ -z "$watchpath" ] || [ ! -e "$watchpath" ]; then
     (echo >&2 "Missing path to watch.")
-    exit 1
+    return 1
   fi
   if [ -n "$action" ]; then
     _rerun_action "$action"
@@ -34,6 +34,6 @@ rerun() {
       done
   else
     (echo >&2 "Could not run empty action or execute a directory.")
-    exit 1
+    return 1
   fi
 }

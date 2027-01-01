@@ -9,8 +9,8 @@ else
 fi
 
 kc() {
-  local contexts="$(kubectl config get-contexts --output='name')"
-  if [ ! $? -eq 0 ]; then
+  local contexts
+  if ! contexts="$(kubectl config get-contexts --output='name')"; then
     echo "Could not read kubectl contexts" >&2
     return 1
   fi
@@ -33,8 +33,8 @@ kc() {
     echo "No contexts available" >&2
     return 1
   fi
-  if ! echo "$contexts" | grep -q "$context"; then
-    echo -n "Context '$context' not found. Available contexts:\n$contexts" >&2
+  if ! echo "$contexts" | grep -qxF -- "$context"; then
+    printf "%s\n" "Context '$context' not found. Available contexts:" "$contexts" >&2
     return 1
   fi
   export KUBECTL_CONTEXT="$context"
@@ -48,8 +48,8 @@ kc() {
 }
 
 kn() {
-  local namespaces="$(kubectl get namespaces -o=jsonpath='{range .items[*].metadata.name}{@}{"\n"}{end}')"
-  if [ ! $? -eq 0 ]; then
+  local namespaces
+  if ! namespaces="$(kubectl get namespaces -o=jsonpath='{range .items[*].metadata.name}{@}{"\n"}{end}')"; then
     echo "Could not read kubectl namespaces" >&2
     return 1
   fi
@@ -70,8 +70,8 @@ kn() {
     echo "Unset kubectl namespace" >&2
     return 0
   fi
-  if ! echo "$namespaces" | grep -q "$namespace"; then
-    echo -n "Namespace '$namespace' not found. Available namespaces:\n$namespaces" >&2
+  if ! echo "$namespaces" | grep -qxF -- "$namespace"; then
+    printf "%s\n" "Namespace '$namespace' not found. Available namespaces:" "$namespaces" >&2
     return 1
   fi
   export KUBECTL_NAMESPACE="$namespace"

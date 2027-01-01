@@ -8,12 +8,14 @@ if [[ "$OSTYPE" == darwin* ]] && [ -n "$SSH_AUTH_SOCK" ] && [ -x /usr/bin/ssh-ad
   /usr/bin/ssh-add --apple-load-keychain -q 2>/dev/null
 fi
 
+_SSH_DEFAULT_KEY="id_ed25519"
+
 ssh-generate-default-key() {
   local -r email="${1:?Expected email}"
-  ssh-keygen -t ed25519 -C "$email"
+  ssh-keygen -t ed25519 -f "$HOME/.ssh/$_SSH_DEFAULT_KEY" -C "$email"
   eval "$(ssh-agent -s)"
-  ssh-add ~/.ssh/id_ed25519
-  ssh-setup-git-signing id_ed25519
+  ssh-add "$HOME/.ssh/$_SSH_DEFAULT_KEY"
+  ssh-setup-git-signing "$_SSH_DEFAULT_KEY"
 }
 
 # Store key passphrase in macOS Keychain, so shells can load it into the agent
@@ -28,7 +30,7 @@ ssh-keychain-add() {
 
 # Use SSH key to sign git commits (gpg.format=ssh in .gitconfig_base)
 ssh-setup-git-signing() {
-  local -r key="${1:-id_ed25519}"
+  local -r key="${1:-$_SSH_DEFAULT_KEY}"
   local -r config="${2:-$HOME/.gitconfig}"
   local -r pub="$HOME/.ssh/$key.pub"
   local -r signers="$HOME/.ssh/allowed_signers"
@@ -52,19 +54,19 @@ ssh-setup-git-signing() {
 }
 
 ssh-show-default-key() {
-  ssh-show-key "id_rsa"
+  ssh-show-key "$_SSH_DEFAULT_KEY"
 }
 
 ssh-show-default-key-hex() {
-  ssh-show-key-hex "id_rsa"
+  ssh-show-key-hex "$_SSH_DEFAULT_KEY"
 }
 
 ssh-show-key() {
-  cat "$HOME/.ssh/${1?:Expected key name}.pub"
+  cat "$HOME/.ssh/${1:?Expected key name}.pub"
 }
 
 ssh-show-key-hex() {
-  awk '{print $2}' "$HOME/.ssh/${1?:Expected key name}.pub" | base64 -d | md5sum | sed 's/../&:/g; s/: .*$//'
+  awk '{print $2}' "$HOME/.ssh/${1:?Expected key name}.pub" | base64 -d | md5sum | sed 's/../&:/g; s/: .*$//'
 }
 
 ssh-generate-key() {

@@ -6,7 +6,7 @@ gpg-key-id-by-email() {
 }
 
 gpg-key-id-long-by-email() {
-  local -r email="${1:-Expected email}"
+  local -r email="${1:?Expected email}"
   gpg --list-keys "$email" --keyid-format long | grep "^pub" | sed -En 's|^.*/([^ ]*).*$|\1|p' | head -n 1
 }
 
@@ -43,7 +43,7 @@ gpg-delete-key() {
 
 gpg-send-key-to-keyserver() {
   local id="${1:?Expected key id}"
-  gpg --keyserver hkp://pool.sks-keyservers.net --send-keys "$id"
+  gpg --keyserver hkps://keyserver.ubuntu.com --send-keys "$id"
 }
 
 gpg-generate-default-key() {

@@ -202,7 +202,7 @@ fz() {
     --bind='ctrl-y:execute-silent(echo -n {1..} | pbcopy)+abort'
     --bind='ctrl-a:select-all'
     --bind='ctrl-n:deselect-all'
-    --bind='ctrl-c:become(echo @nvim@{1})'
+    --bind='ctrl-e:become(echo @nvim@{1})'
     --bind='ctrl-/:change-preview-window(down|hidden|right)'
     --preview='$FZF_PREVIEW_ANY'
     --height='50%'
@@ -228,7 +228,7 @@ fcde() {
       --color header:italic \
       --header=$'C-c cd ╱ C-o out ╱ C-i in ╱ C-e vim\n' \
       --bind='ctrl-c:become(echo @cd@{1})' \
-      --bind='ctrl-c:become(echo @nvim@{1})' \
+      --bind='ctrl-e:become(echo @nvim@{1})' \
       --bind='ctrl-o:become(echo ..)' \
       --bind='ctrl-i:become(echo {1})'
   )"

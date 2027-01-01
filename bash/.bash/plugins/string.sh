@@ -9,7 +9,7 @@ function trim() {
 
 function slugify() {
   local -r text="$([ ! -t 0 ] && cat || echo "$1")"
-  echo "$text" \
+  echo "$text" |
     sed -E \
       -e 's|^ +||g' \
       -e 's| +$||g' \

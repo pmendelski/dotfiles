@@ -36,9 +36,8 @@ fi
 alias pu='pushd'
 alias po='popd'
 
-# Faster -r commands
+# Copy directories
 alias cpd="cp -r"
-alias mvd="mv -r"
 
 # Better grep
 alias grep='grep --color=auto'
@@ -87,9 +86,9 @@ alias reload="exec \${SHELL} -l"
 # Print each PATH entry on a separate line
 alias path='echo -e ${PATH//:/\\n} | grep . --color=never'
 
-# Lock the screen (when going AFK)
+# Turn off the display (when going AFK). Locks only if macOS requires a password after sleep
 if [[ "$OSTYPE" == darwin* ]]; then
-  alias afk="/System/Library/CoreServices/Menu\ Extras/User.menu/Contents/Resources/CGSession -suspend"
+  alias afk="pmset displaysleepnow"
 fi
 
 # HELP

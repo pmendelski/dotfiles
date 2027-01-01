@@ -13,7 +13,7 @@ function sleep_until() {
   if [ $# -lt 1 ] || [ $# -gt 2 ]; then
     echo "Usage: sleep_until HH:MM "
     echo "... or: sleep_until HH:MM YYYY-MM-DD"
-    exit 1
+    return 1
   fi
 
   NOW=$(date +%s)

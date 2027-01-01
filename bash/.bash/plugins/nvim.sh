@@ -2,20 +2,27 @@
 
 nvim-install() {
   echo "Installing latest nvim stable release"
-  local os="linux64"
+  local os="linux"
   if [[ "$OSTYPE" == "darwin"* ]]; then
     os="macos"
   fi
   local arch="x86_64"
-  if [ "$(uname -m)" = "arm64" ]; then
-    arch="arm64"
-  fi
-  tmpdir="$(mktemp -d -t nvim-XXXX)"
-  (
+  case "$(uname -m)" in
+    arm64 | aarch64) arch="arm64" ;;
+  esac
+  local tmpdir
+  tmpdir="$(mktemp -d -t nvim-XXXX)" || return
+  # Keep the current installation unless the new one is ready
+  if ! (
     cd "$tmpdir" &&
-      curl -Lo nvim.tar.gz "https://github.com/neovim/neovim/releases/download/stable/nvim-$os-$arch.tar.gz" &&
-      tar xf nvim.tar.gz
-  )
+      curl -fLo nvim.tar.gz "https://github.com/neovim/neovim/releases/download/stable/nvim-$os-$arch.tar.gz" &&
+      tar xf nvim.tar.gz &&
+      [ -x "nvim-$os-$arch/bin/nvim" ]
+  ); then
+    echo "Could not download nvim for $os-$arch" >&2
+    rm -rf "$tmpdir"
+    return 1
+  fi
   local -r nvimdir="$HOME/.local/app/nvim"
   if [ -d "$nvimdir" ]; then
     rm -rf "${nvimdir}_bak"

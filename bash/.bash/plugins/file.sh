@@ -2,7 +2,7 @@
 
 # Create a new directory and enter it
 mkd() {
-  mkdir -p "$@" && cd "$_" || exit
+  mkdir -p "$@" && cd "$_" || return
 }
 
 # List files and dirs by their total sizes
