@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 
-function gcloud_project_id() {
+function gcloud-project-id() {
   local -r NAME="${1:?Missing project name}"
   gcloud projects list --filter=name="$NAME" --format="value(projectId)"
 }
 
-function gcloud_project_number() {
+function gcloud-project-number() {
   local -r NAME="${1:?Missing project name}"
   gcloud projects list --filter=name="$NAME" --format="value(projectNumber)"
 }
 
-function gcloud_project_info() {
+function gcloud-project-info() {
   local -r NAME="${1:?Missing project name}"
   local -r PROJECT="$(gcloud projects list --filter=name="$NAME" --format=json)"
   if [ -z "$PROJECT" ]; then
@@ -22,7 +22,7 @@ function gcloud_project_info() {
   echo "PROJECT_NUMBER=$(echo "$PROJECT" | jq -r '.[0].projectNumber | values')"
 }
 
-function gcloud_project_propagate_env() {
+function gcloud-project-propagate-env() {
   local -r NAME="${1:?Missing project name}"
   local -r PROJECT="$(gcloud projects list --filter=name="$NAME" --format=json)"
   if [ -z "$PROJECT" ]; then
@@ -37,7 +37,7 @@ function gcloud_project_propagate_env() {
   echo "PROJECT_NUMBER=$PROJECT_NUMBER"
 }
 
-function gcloud_config_propagate_env() {
+function gcloud-config-propagate-env() {
   local -r ID="$(gcloud config get-value project 2>/dev/null)"
   if [ -z "$ID" ]; then
     echo >&2 "Missing project in config"

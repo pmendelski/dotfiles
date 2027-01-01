@@ -1,15 +1,15 @@
 # Copy a query param from a source URL into one or more target URLs.
-# Usage: query_param_replace <PARAM_NAME> <SRC_URL> <TARGET_URL>...
+# Usage: query-param-replace <PARAM_NAME> <SRC_URL> <TARGET_URL>...
 # Reads PARAM_NAME from SRC_URL, then sets/replaces it in every target URL.
 # Each rewritten target URL is printed on its own line.
 # Errors if SRC_URL does not contain PARAM_NAME.
-function query_param_replace() {
+function query-param-replace() {
   local param="$1" src="$2"
   local query value rest pair name found
   local target base tquery frag newquery found_t
 
   if [ -z "$param" ] || [ -z "$src" ] || [ "$#" -lt 3 ]; then
-    echo "usage: query_param_replace <PARAM_NAME> <SRC_URL> <TARGET_URL>..." >&2
+    echo "usage: query-param-replace <PARAM_NAME> <SRC_URL> <TARGET_URL>..." >&2
     return 2
   fi
   shift 2
@@ -17,7 +17,7 @@ function query_param_replace() {
   # Pull the query string out of the source URL (drop any #fragment).
   case "$src" in
     *\?*) query="${src#*\?}"; query="${query%%#*}" ;;
-    *) echo "query_param_replace: source URL has no query string" >&2; return 1 ;;
+    *) echo "query-param-replace: source URL has no query string" >&2; return 1 ;;
   esac
 
   # Find PARAM_NAME's value in the source query string.
@@ -36,7 +36,7 @@ function query_param_replace() {
   done
 
   if [ "$found" -eq 0 ]; then
-    echo "query_param_replace: source URL has no '$param' query param" >&2
+    echo "query-param-replace: source URL has no '$param' query param" >&2
     return 1
   fi
 
@@ -75,7 +75,7 @@ function query_param_replace() {
 }
 
 # Convenience wrapper: copy the "token" query param from SRC_URL into targets.
-# Usage: query_token_replace <SRC_URL> <TARGET_URL>...
-function query_token_replace() {
-  query_param_replace token "$@"
+# Usage: query-token-replace <SRC_URL> <TARGET_URL>...
+function query-token-replace() {
+  query-param-replace token "$@"
 }

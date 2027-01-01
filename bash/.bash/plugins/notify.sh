@@ -141,7 +141,7 @@ notify() {
   fi
 }
 
-notifyLastCmd() {
+notify-last-cmd() {
   local -r lastStatus="$?"
   local -r lastCmd="$(
     \history |
@@ -160,7 +160,7 @@ notifyLastCmd() {
   fi
 }
 
-notifyWhenHttp200() {
+notify-when-http200() {
   local -r url="${1:?Expected url}"
   while true; do
     local result="$(curl -s -o /dev/null -w "%{http_code}" "$url")"

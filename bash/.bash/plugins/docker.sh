@@ -9,7 +9,7 @@ function docker-container() {
   docker ps | grep "${image} " | cut -d ' ' -f1
 }
 
-function docker-inspect() {
+function docker-shell() {
   local -r image="${1:?Expected image name}"
   docker exec -it "$(docker-container "$image")" bash
 }

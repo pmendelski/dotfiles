@@ -4,15 +4,15 @@
 #
 # Takes a 24hour time HH:MM and date YYYY-MM-DD as its arguments
 # Example:
-#   sleep_until 9:30
-#   sleep_until 18:45
-#   sleep_until 18:45 2016-02-05
-#   sleep_until 14:23 && echo "Finished"
-function sleep_until() {
+#   sleep-until 9:30
+#   sleep-until 18:45
+#   sleep-until 18:45 2016-02-05
+#   sleep-until 14:23 && echo "Finished"
+function sleep-until() {
   # Argument check
   if [ $# -lt 1 ] || [ $# -gt 2 ]; then
-    echo "Usage: sleep_until HH:MM "
-    echo "... or: sleep_until HH:MM YYYY-MM-DD"
+    echo "Usage: sleep-until HH:MM "
+    echo "... or: sleep-until HH:MM YYYY-MM-DD"
     return 1
   fi
 
