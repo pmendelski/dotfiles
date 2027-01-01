@@ -202,7 +202,7 @@ fz() {
     --bind='ctrl-y:execute-silent(echo -n {1..} | pbcopy)+abort'
     --bind='ctrl-a:select-all'
     --bind='ctrl-n:deselect-all'
-    --bind='ctrl-e:become(echo @nvim@{1})'
+    --bind='ctrl-c:become(echo @nvim@{1})'
     --bind='ctrl-/:change-preview-window(down|hidden|right)'
     --preview='$FZF_PREVIEW_ANY'
     --height='50%'
@@ -299,7 +299,8 @@ fproc() {
 
 # Fzf network processes
 fnproc() {
-  procs="lsof -i -P -n | head -n 1 && lsof -i -P -n | grep IPv4 | grep LISTEN"
+  # fzf reloads in a child shell without our functions, so load net-ps there
+  procs="bash -c '. \"\$BASH_DIR/plugins/net.sh\" && net-ps'"
   killcmd="for d in {+}; do echo \"\$d\" | awk '{ print \$2 }' | xargs kill -9; done"
   (
     date

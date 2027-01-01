@@ -1,28 +1,52 @@
 #!/usr/bin/env bash
 
-net_procs() {
-  local -r result="$(lsof -i -P -n)"
-  echo "$result" | head -n 1
-  echo "$result" | grep IPv4 | grep LISTEN
+# Processes listening on TCP ports
+# Usage: net-ps [-q|-k] [port]  (-q: PIDs only, -k: kill whatever listens on the port)
+net-ps() {
+  local mode="" port="" pids="" arg
+  for arg in "$@"; do
+    case "$arg" in
+      -q|-k)
+        [ -n "$mode" ] && [ "$mode" != "$arg" ] && { echo >&2 "net-ps: use either -q or -k"; return 2; }
+        mode="$arg"
+        ;;
+      ""|*[!0-9]*) echo >&2 "Usage: net-ps [-q|-k] [port]"; return 2 ;;
+      *)
+        [ -n "$port" ] && { echo >&2 "net-ps: expected a single port"; return 2; }
+        port="$arg"
+        ;;
+    esac
+  done
+  if ! command -v lsof >/dev/null 2>&1; then
+    echo >&2 "net-ps needs lsof"
+    return 127
+  fi
+  case "$mode" in
+    "") lsof -nP -iTCP"${port:+:$port}" -sTCP:LISTEN; return ;;
+    -q) lsof -nP -iTCP"${port:+:$port}" -sTCP:LISTEN -t; return ;;
+  esac
+
+  if [ -z "$port" ]; then
+    echo >&2 "net-ps: -k needs a port"
+    return 2
+  fi
+  pids="$(net-ps -q "$port")"
+  if [ -z "$pids" ]; then
+    echo >&2 "Nothing is listening on port $port"
+    return 1
+  fi
+  # TERM first, KILL whatever still listens after ~2s
+  echo "$pids" | xargs kill || return
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pids="$(net-ps -q "$port")"
+    [ -z "$pids" ] && return 0
+    sleep 0.2
+  done
+  echo >&2 "Still listening after TERM, sending KILL"
+  echo "$pids" | xargs kill -9
 }
 
-net_proc() {
-  local -r port=${1:?Expected port}
-  lsof -nP -iTCP:"$port" -sTCP:LISTEN
-}
-
-net_proc_pid() {
-  local -r port=${1:?Expected port}
-  lsof -nP -iTCP:"$port" -sTCP:LISTEN -t
-}
-
-net_proc_kill() {
-  local -r port=${1:?Expected port}
-  local -r pid="$(net_proc_pid "$port" | head -n1)"
-  [ -n "$pid" ] && kill -9 "$pid"
-}
-
-net_ip_public() {
+net-ip-public() {
   dig +short myip.opendns.com @resolver1.opendns.com
 }
 
@@ -35,50 +59,50 @@ _net_bsd() {
 }
 
 if _net_bsd; then
-  net_mac() {
-    local -r iface=$(net_iface)
+  net-mac() {
+    local -r iface=$(net-iface)
     ifconfig "$iface" | grep ether | sed 's|\tether ||'
   }
 
-  net_iface() {
+  net-iface() {
     route get 0.0.0.0 2>/dev/null | grep 'interface' | sed 's| *interface: ||'
   }
 
-  net_ip() {
-    local -r iface=$(net_iface)
+  net-ip() {
+    local -r iface=$(net-iface)
     ifconfig "$iface" | grep 'inet ' | sed -nE 's|^.*inet ([^ ]+) .*$|\1|p'
   }
 
-  net_ip6() {
-    local -r iface=$(net_iface)
+  net-ip6() {
+    local -r iface=$(net-iface)
     ifconfig "$iface" | grep inet6 | sed -nE 's|^.*inet6 ([^ %]+).*$|\1|p'
   }
 
-  net_dns() {
+  net-dns() {
     dig google.com | grep SERVER | sed -nE 's|^.*\(([^(]+)\)$|\1|p'
   }
 else
-  net_ip() {
-    local -r iface="$(net_iface)"
+  net-ip() {
+    local -r iface="$(net-iface)"
     ip addr show "$iface" | grep "inet " | cut -d '/' -f1 | cut -d ' ' -f6
   }
 
-  net_ip6() {
-    local -r iface="$(net_iface)"
+  net-ip6() {
+    local -r iface="$(net-iface)"
     ip addr show "$iface" | grep "inet6 " | cut -d '/' -f1 | cut -d ' ' -f6
   }
 
-  net_mac() {
-    local -r iface="$(net_iface)"
+  net-mac() {
+    local -r iface="$(net-iface)"
     cat "/sys/class/net/$iface/address"
   }
 
-  net_iface() {
+  net-iface() {
     ip route get 1.1.1.1 | grep -Po '(?<=dev\s)\w+' | cut -f1 -d ' '
   }
 
-  net_dns() {
-    local -r iface="$(net_iface)"
+  net-dns() {
+    local -r iface="$(net-iface)"
     if hash nmcli 2>/dev/null; then
       nmcli dev show "$iface" | grep DNS | sed -nE 's|^[^\ ]+\ +(.+)|\1|p'
     else
@@ -234,17 +258,17 @@ _net_speedtest() {
 }
 
 # Network overview: interface, addressing, public IP, latency and quality.
-# Usage: net_stat [-a] [-s]  (-a: resolver config and open ports, -s: speed test ~20s)
-net_stat() {
+# Usage: net-stat [-a] [-s]  (-a: resolver config and open ports, -s: speed test ~20s)
+net-stat() {
   local iface type link ssid sig noise ch phy rate gw dns dns_ms pub ip6 loss avg jit opt all speed
   for opt in "$@"; do
     case "$opt" in
       -a) all=1 ;;
       -s) speed=1 ;;
-      *)  echo >&2 "Usage: net_stat [-a] [-s]"; return 1 ;;
+      *)  echo >&2 "Usage: net-stat [-a] [-s]"; return 1 ;;
     esac
   done
-  iface="$(net_iface)"
+  iface="$(net-iface)"
   if [ -z "$iface" ]; then
     echo >&2 "No network: no default route"
     return 1
@@ -273,11 +297,11 @@ net_stat() {
   else
     _net_row "Link" "$link"
   fi
-  _net_row "Local IP" "$(net_ip | head -n1)"
+  _net_row "Local IP" "$(net-ip | head -n1)"
   _net_row "Network" "$(_net_cidr "$iface")"
   _net_row "Gateway" "$gw"
-  _net_row "MAC" "$(net_mac 2>/dev/null)"
-  dns="$(net_dns 2>/dev/null)"
+  _net_row "MAC" "$(net-mac 2>/dev/null)"
+  dns="$(net-dns 2>/dev/null)"
   [ -z "$dns" ] && dns="$(awk '/^nameserver/ { print $2 }' /etc/resolv.conf 2>/dev/null)"
   if command -v dig >/dev/null 2>&1; then
     dns_ms="$(dig example.com 2>/dev/null | awk '/Query time/ { print $4 }')"
@@ -292,7 +316,7 @@ net_stat() {
       END { if (v["ip"] != "") printf "%12s: %s\n%12s: %s, %s\n%12s: %s\n", "Public IP", v["ip"], "Location", v["city"], v["country"], "ISP", v["org"] }')"
     ip6="$(curl -6 -fsS --max-time 3 https://api6.ipify.org 2>/dev/null)"
   fi
-  if [ -n "$pub" ]; then echo "$pub"; else _net_row "Public IP" "$(net_ip_public 2>/dev/null)"; fi
+  if [ -n "$pub" ]; then echo "$pub"; else _net_row "Public IP" "$(net-ip-public 2>/dev/null)"; fi
   _net_row "Public IP6" "${ip6:-none}"
 
   echo ">> Quality"
@@ -312,7 +336,7 @@ net_stat() {
       systemd-resolve "$iface" --status | grep -A 3 'DNS Servers: '
     fi
     echo ">> Open ports"
-    net_procs
+    net-ps
   fi
 
   if [ -n "$speed" ]; then
