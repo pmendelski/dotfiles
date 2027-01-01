@@ -117,6 +117,7 @@ _claude_resolve_session() {
 #   -e,   --env       Source .env before launching
 #   -h,   --help      Print this help
 #   --helpx           Pass --help to claude
+#   --usage           Split the last recorded 5-hour limit by session, then exit
 #
 # Actions (all implicitly wait for rate-limit before acting):
 #   --wait                           Poll until tokens available, exit 0
@@ -126,7 +127,7 @@ _claude_resolve_session() {
 #
 #   Without an action, passes remaining ARGS directly to claude.
 function claudex() {
-  local user_num=1 do_remote=0 do_env=0
+  local user_num=1 do_remote=0 do_env=0 do_usage=0
   local do_wait=0 do_continue=0 do_prompt=0
   local continue_session="" prompt=""
 
@@ -144,6 +145,7 @@ Options:
   -e,   --env       Source .env before launching
   -h,   --help      Print this help
   --helpx           Pass --help to claude
+  --usage           Split the last recorded 5-hour limit by session, then exit
 
 Actions (all wait for rate-limit before acting):
   --wait                            Poll until tokens available, exit 0
@@ -161,6 +163,7 @@ Examples:
   claudex --continue abc-123 --prompt 'push through to completion'
   claudex --prompt 'explain this codebase'
   claudex -u 2 --prompt 'review this PR'
+  claudex -u 2 --usage
   claudex --helpx
 EOF
       return 0
@@ -183,6 +186,10 @@ EOF
       ;;
     -e | --env)
       do_env=1
+      shift
+      ;;
+    --usage)
+      do_usage=1
       shift
       ;;
     --wait)
@@ -224,6 +231,12 @@ EOF
   [[ "$user_num" -eq 1 ]] &&
     config_dir="${HOME}/.claude" ||
     config_dir="${HOME}/.claude${user_num}"
+
+  # Flags may come in any order (--usage -u 2), so act only after parsing them all
+  if [[ "$do_usage" -eq 1 ]]; then
+    "$HOME/.dotfiles/ai/claude/usage-report.py" "$config_dir"
+    return
+  fi
 
   [[ "$do_env" -eq 1 && -f .env ]] && source .env
 
@@ -310,6 +323,7 @@ if [ -n "${ZSH_VERSION-}" ]; then
         '(-e --env)'{-e,--env}'[source .env before launching]' \
         '(-h --help)'{-h,--help}'[show claudex help]' \
         '--helpx[pass --help through to claude]' \
+        '--usage[split the last 5-hour limit by session]' \
         '--wait[poll until tokens available, then exit]' \
         '--continue[resume newest session in cwd]::session:->sessions' \
         '--prompt[start/resume with a prompt]:prompt:' \
@@ -345,7 +359,7 @@ elif [ -n "${BASH_VERSION-}" ]; then
       --prompt) return ;; # free-form text
       esac
       COMPREPLY=($(compgen -W \
-        "-u --user -r --remote -e --env -h --help --helpx --wait --continue --prompt" -- "$cur"))
+        "-u --user -r --remote -e --env -h --help --helpx --usage --wait --continue --prompt" -- "$cur"))
     }
     complete -F _claudex claudex
   fi

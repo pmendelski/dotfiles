@@ -38,3 +38,11 @@ tmux set-environment -g CLAUDE_LIMIT_RESUME 1           # sessions that already 
 - One session only: `CLAUDE_LIMIT_RESUME=0 claude`
 - Log: `~/.claude/cache/limit-resume/log`
 - Tests: `python3 ai/claude/tests/limit_resume_test.py`
+
+## Usage by session
+
+`claudex --usage` shows which sessions used the last recorded 5-hour limit; `claudex -u 2 --usage`
+does it for `~/.claude2`. The split is an estimate, explained at the top of `usage-report.py`,
+which also holds the model prices. Claude Code records the limit, so run `/usage` in it to refresh.
+
+- Tests: `python3 ai/claude/tests/usage_report_test.py`
