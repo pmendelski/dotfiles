@@ -74,3 +74,26 @@ metadata:
 - Before writing a fact a second time (a number in both a file name and its title, a constant in
   both code and a comment, a count in two docs), point to the first instead. When a duplicate
   can't be avoided, say so and name the one that wins.
+
+## Saving tokens
+
+### Subagent models
+
+- When you start a subagent for a small or easy subtask, pass `model: "sonnet"`: searching and
+  reading code, summarizing, running tests and collecting results, mechanical edits, or a change
+  whose plan already spells out what to do.
+- Keep the session's model for design, debugging with an unknown cause, security, final code
+  review, and anything where a wrong answer is hard to notice. If unsure, keep it.
+- If a Sonnet subagent fails or returns weak work, redo that subtask with the session's model
+  instead of retrying on Sonnet.
+- This picks the model of subagents you would start anyway. It is no reason to start more: each
+  one loads its own context, so do a subtask of a few tool calls yourself.
+
+### New session between tasks
+
+- Every request re-reads the whole conversation, so suggest a new session (`/clear`) when:
+  - a task is finished and the session was long, or
+  - my next request doesn't need this conversation. Suggest it, then do the request anyway.
+- Put the suggestion in one line at the end of the reply, and add a prompt to paste into the new
+  session if work remains. First make sure that what it needs is in files, not only in the chat.
+- Don't suggest it in the middle of a task, in a short session, or again for the same task.
