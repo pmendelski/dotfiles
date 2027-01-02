@@ -60,6 +60,7 @@ brew install eza
 brew install ipcalc
 brew install vips
 brew install fzf
+brew install btop
 
 # Git
 brew install git

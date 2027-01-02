@@ -5,11 +5,9 @@ return {
       "<F1>",
       mode = { "n", "x", "i", "t" },
       function()
-        require("snacks").terminal.toggle("$SHELL", {
-          win = { style = "float" },
-        })
+        require("util.code").toggle_output()
       end,
-      desc = "Term: Toggle floating terminal",
+      desc = "Test: Toggle last output",
     },
     {
       "<F2>",

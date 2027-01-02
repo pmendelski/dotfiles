@@ -10,6 +10,17 @@ See [vim readme](../vim) to recall the basics.
 `<leader>` is `Space`. Keybindings marked **(custom)** are defined in this repo,
 the rest come from [LazyVim](https://www.lazyvim.org/).
 
+### Panels
+
+`F1`–`F4` belong to nvim, see [who owns a key](../tmux/readme.md#who-owns-a-key).
+They work in every mode, and the same key closes the panel.
+
+| Keybinding    | Action |
+|---------------|--------|
+| `<F1>`        | **test output** of the last run (custom) |
+| `<F2>`        | **terminal** below the code (custom) |
+| `<F3>` / `<F4>` | **explorer**, see [below](#explorer) |
+
 ### Finding code (LSP)
 
 | Keybinding      | Action |
@@ -59,7 +70,7 @@ jumping straight there, since they name one target anyway.
 | `<c-q>`       | send results to **quickfix** |
 | `<a-p>`       | toggle **preview** |
 | `<a-m>`       | **maximize** — fullscreen, list narrowed to ~30% (custom ratio) |
-| `<a-h>` / `<a-i>` | toggle **hidden** / **ignored** files |
+| `<a-h>` / `<a-g>` | toggle **hidden** / **ignored** files (`<a-g>` custom: tmux takes the default `<a-i>`) |
 | `<c-f>` / `<c-b>` | scroll preview **down** / **up**, half a screen |
 | `<c-Down>` / `<c-Up>` | the same, on the arrows (custom) |
 | `<c-Right>` / `<c-Left>` | scroll preview **right** / **left**, 10 columns (custom) |

@@ -93,6 +93,11 @@ skips its check locally but fails it in CI (`$CI` is set).
 `.shellcheckrc` disables only SC1090/SC1091 (dynamic `source` paths). Do not add repo-wide disables:
 fix the finding, or use an inline `# shellcheck disable=SCxxxx # reason` on the one line that needs it.
 
+### Keybindings
+
+Before adding or moving a tmux or nvim keybinding, read "Who owns a key" in `tmux/readme.md`. Update the
+`F12` reference (`tmux/.tmux/scripts/tmux-keybindings.sh`) and the tool's readme with it.
+
 ### Coding Conventions
 
 From `.editorconfig`:

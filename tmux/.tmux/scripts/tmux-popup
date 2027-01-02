@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Contents of the popups on the tmux F-keys (bound in keybindings.conf).
+#
+# Usage: tmux-popup term | scratch | lazygit | monitor   (inside a popup)
+#        tmux-popup gc                                   (from tmux hooks)
+#   term     one terminal shared by all windows
+#   scratch  one terminal per window
+#   lazygit  lazygit in the directory of the pane, ends when the popup closes
+#   monitor  the best installed process monitor, shared by all windows; keeps
+#            running when the popup closes, so its graphs have a history
+#
+# A popup is a tmux client attached to a hidden (_*) session, so tmux still gets
+# the F-keys while it is open and they can close or switch it. The session
+# option @popup tells the bindings which popup they are in.
+#
+# POPUP_WINDOW: id of the window the popup was opened from. It and the current
+# directory survive a switch to another popup (detach-client -E).
+
+# tmux expands formats in -c: without this a directory named "#(cmd)" would run cmd
+_literal() { printf '%s' "${1//\#/##}"; }
+
+_fail() {
+  echo "$1"
+  read -rsn1 -p "Press any key to close"
+  exit 1
+}
+
+# Attach to session $2 of popup $1, created in directory $3 if missing.
+# $4: destroy-unattached (on: closing the popup ends the session), $5: command.
+# One tmux call: every other one adds a visible delay.
+_attach() {
+  local target="=$2:"
+  exec tmux new-session -A -s "$2" -c "$(_literal "$3")" ${5:+"$5"} \; \
+    set-option -t "$target" @popup "$1" \; \
+    set-option -t "$target" prefix None \; \
+    set-option -t "$target" status off \; \
+    set-option -t "$target" detach-on-destroy on \; \
+    set-option -t "$target" destroy-unattached "$4"
+}
+
+_monitor() {
+  local cmd
+  for cmd in btop btm htop top; do
+    command -v "$cmd" && return
+  done
+  return 1
+}
+
+# Ends the scratch terminals whose window is gone. One tmux call to look: this
+# runs on every closed window.
+gc() {
+  local session kills=()
+  while IFS= read -r session; do
+    kills+=(kill-session -t "=$session" \;)
+  done < <(tmux list-windows -a -F '#{window_id} #{session_name}' 2>/dev/null | awk '
+    { live["_scratch-" substr($1, 2)] = 1 }
+    $2 ~ /^_scratch-[0-9]+$/ { scratch[$2] = 1 }
+    END { for (s in scratch) if (!(s in live)) print s }')
+  [ "${#kills[@]}" -eq 0 ] || tmux "${kills[@]}" 2>/dev/null
+}
+
+window="${POPUP_WINDOW#@}"
+case "${1:-}" in
+  term)    _attach term _term "$HOME" off ;;
+  scratch) _attach scratch "_scratch-$window" "$PWD" off ;;
+  lazygit)
+    command -v lazygit >/dev/null || _fail "lazygit is not installed"
+    _attach lazygit "_lazygit-$window" "$PWD" on lazygit
+    ;;
+  monitor)
+    cmd="$(_monitor)" || _fail "No process monitor is installed"
+    _attach monitor _monitor "$HOME" off "$cmd"
+    ;;
+  gc) gc ;;
+  *)
+    echo "Usage: $(basename "$0") term | scratch | lazygit | monitor | gc" >&2
+    exit 1
+    ;;
+esac

@@ -31,9 +31,9 @@ map("x", "§", "<esc>", "MacOS: ESC")
 -----------------------------------------------------------
 -- ]c - next change
 -- [c - previous change
-map("n", "<leader>ml", ":diffget LOCAL", "Diff: Use LOCAL")
-map("n", "<leader>mb", ":diffget BASE", "Diff: Use BASE")
-map("n", "<leader>mr", ":diffget REMOTE", "Diff: Use REMOTE")
+map("n", "<leader>ml", ":diffget LOCAL<cr>", "Diff: Use LOCAL")
+map("n", "<leader>mb", ":diffget BASE<cr>", "Diff: Use BASE")
+map("n", "<leader>mr", ":diffget REMOTE<cr>", "Diff: Use REMOTE")
 
 -- Splits
 -----------------------------------------------------------

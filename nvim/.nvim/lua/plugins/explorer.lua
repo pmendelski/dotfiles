@@ -141,7 +141,7 @@ return {
     },
   },
   keys = {
-    { "<F3>", focus, mode = { "n", "x", "i" }, desc = "Explorer: Toggle focus" },
-    { "<F4>", toggle, mode = { "n", "x", "i" }, desc = "Explorer: Toggle" },
+    { "<F3>", focus, mode = { "n", "x", "i", "t" }, desc = "Explorer: Toggle focus" },
+    { "<F4>", toggle, mode = { "n", "x", "i", "t" }, desc = "Explorer: Toggle" },
   },
 }

@@ -9,6 +9,38 @@
 
 ## Keybindings
 
+### Who owns a key
+
+The first key tells which program listens:
+
+| First key               | Owner | Used for |
+|-------------------------|-------|----------|
+| `F1`–`F4`               | program in the pane | its own panels, e.g. [nvim](../nvim/readme.md#panels); nothing in a shell |
+| `F5`–`F12`              | tmux | popups, the same in every pane |
+| `C-a` …                 | tmux | managing and finding sessions, windows and panes |
+| `A-<Arrow>`, `A-o`, `A-i` | tmux | moving between panes |
+| `Space` …               | nvim | editor commands |
+| `C-`, other `A-`        | program in the pane | editing and moving inside it |
+
+Rules for a new keybinding:
+
+1. One function has one key per program. A new key replaces the old one.
+2. A key never changes its owner depending on what runs in the pane. tmux cannot see
+   nvim over ssh. Exception: scrolling (`PageUp`, `S-Up`), where the action is the same.
+3. An F-key toggles a panel. One of tmux has to be useful in every pane.
+
+### Popups
+
+The same key closes the popup, another one switches it to the other tool.
+
+| Keybinding    | Action |
+|---------------|--------|
+| `F5`          | **shared terminal**, the same one in all windows (custom) |
+| `F6`          | **terminal of this window**, starts in the pane's directory (custom) |
+| `F7`          | **lazygit** in the pane's directory; closing the popup ends it (custom) |
+| `F8`          | **process monitor**: the first installed of btop, btm, htop, top. The same one in all windows, runs from the first `F8` until you quit it, so its graphs keep the history (custom) |
+| `F12`         | **keybinding reference** (custom) |
+
 ### Base keybindings
 
 | Keybinding    | Action |
@@ -17,7 +49,6 @@
 | `C-[`         | **copy Mode** enters copy mode |
 | `:`           | **command mode** |
 | `C-a z/Z`     | **zen mode** toggle (Z hides status) |
-| `F2`          | **scratch** popup, one per window (custom) |
 | `C-a X`       | **kill-server** (custom) |
 
 ### Sessions

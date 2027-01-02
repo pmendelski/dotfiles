@@ -49,7 +49,7 @@ zR / zM           | nvim nav       | Open all / close all folds
 ── nvim LSP & code ───────────────────────────────────────────────────────────
 gd / gD           | nvim LSP       | Go to definition / declaration
 gr                | nvim LSP       | Go to references
-gi                | nvim LSP       | Go to implementation
+gI                | nvim LSP       | Go to implementation
 K                 | nvim LSP       | Hover docs
 <leader>ca        | nvim LSP       | Code action
 <leader>cr        | nvim LSP       | Rename symbol
@@ -65,7 +65,7 @@ K                 | nvim LSP       | Hover docs
 <leader>ghp       | nvim git       | Preview hunk
 <leader>ghb       | nvim git       | Blame line
 ── nvim panels ───────────────────────────────────────────────────────────────
-F1                | nvim           | Toggle floating terminal
+F1                | nvim           | Toggle last test output
 F2                | nvim           | Toggle bottom terminal
 F3                | nvim           | Toggle explorer focus
 F4                | nvim           | Toggle explorer
@@ -141,10 +141,12 @@ _tmux_bindings() {
 <prefix> _        | tmux           | Toggle pane synchronization
 <prefix> Tab      | tmux           | Cycle pane layouts
 <prefix> Z        | tmux           | Zen mode (fullscreen + hide statusbar)
-<prefix> g        | tmux           | Open lazygit
 <prefix> r        | tmux           | Reload tmux config
 <prefix> X        | tmux           | Kill tmux server (confirm)
-F2                | tmux global    | Scratch terminal toggle
+F5                | tmux global    | Shared terminal (the same one everywhere)
+F6                | tmux global    | Terminal of this window
+F7                | tmux global    | lazygit (closing it ends lazygit)
+F8                | tmux global    | Shared process monitor, keeps running (btop, btm, htop or top)
 F12               | tmux global    | This keybinding reference
 M-o  /  M-i       | tmux global    | Pane history: back / forward
 M-← → ↑ ↓         | tmux global    | Switch pane by direction (← → go to the program in a single pane)
@@ -215,4 +217,5 @@ fi
   --color 'header:italic' \
   --layout reverse \
   --height 100% \
+  --bind 'f12:abort' \
   "${extra_args[@]}"

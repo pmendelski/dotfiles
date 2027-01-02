@@ -259,6 +259,8 @@ return {
             ["<a-q>"] = { "toggle_noise", mode = { "i", "n" } },
             ["<a-t>"] = { "toggle_tests", mode = { "i", "n" } },
             ["<a-u>"] = { "toggle_imports", mode = { "i", "n" } },
+            -- the default `<a-i>` never gets here inside tmux (pane history)
+            ["<a-g>"] = { "toggle_ignored", mode = { "i", "n" } },
             -- Move around the preview without leaving the input. Plain arrows
             -- move the list and the cursor in the query, so ctrl moves the
             -- preview; `<c-f>`/`<c-b>` keep scrolling it up and down as well.
@@ -280,6 +282,7 @@ return {
             ["<a-q>"] = "toggle_noise",
             ["<a-t>"] = "toggle_tests",
             ["<a-u>"] = "toggle_imports",
+            ["<a-g>"] = "toggle_ignored",
             ["<c-Left>"] = "preview_scroll_left",
             ["<c-Down>"] = "preview_scroll_down",
             ["<c-Up>"] = "preview_scroll_up",

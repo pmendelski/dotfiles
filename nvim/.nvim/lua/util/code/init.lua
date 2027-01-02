@@ -30,6 +30,20 @@ local function run(cmd)
   end
 end
 
+-- Show or hide the output of the last test run.
+function M.toggle_output()
+  if not (last_term and last_term:buf_valid()) then
+    vim.notify("Test runner: no test output yet", vim.log.levels.INFO)
+    return
+  end
+  last_term:toggle()
+  -- Showing a terminal starts insert mode, where any key closes a finished one
+  local job = vim.b[last_term.buf].terminal_job_id
+  if last_term:win_valid() and vim.fn.jobwait({ job }, 0)[1] ~= -1 then
+    vim.schedule(function() vim.cmd("stopinsert") end)
+  end
+end
+
 local function lang()
   return langs[vim.bo.filetype]
 end
