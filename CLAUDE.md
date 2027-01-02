@@ -29,7 +29,7 @@ Personal dotfiles managed via symlinks. All config files live here and are symli
 # Dry run (preview what would happen)
 ./install.sh -r
 
-# Validate shell scripts (ShellCheck) and Lua files (Luacheck)
+# Lint shell scripts and Lua files, scan for secrets
 ./check.sh
 
 # Initialize OS packages and system config (macos | ubuntu | ubuntu-server | rpi)
@@ -79,10 +79,13 @@ Do not modify the main dotfiles for machine-specific config. Use:
 
 ### Code Quality
 
-`check.sh [shell|aliases|lua]...` runs every check (default: all), then prints a summary:
+`check.sh [shell|aliases|lua|secrets|staged]...` runs every check (default: all but `staged`), then prints a summary:
 - **shell**: ShellCheck on `.sh` files and extensionless scripts with a sh/bash shebang (e.g. `bash/.bash/scripts/git-tree`)
 - **aliases**: ShellCheck (as `sh`) on every `!` shell alias in `git/.gitconfig_aliases`
 - **lua**: Luacheck on all `.lua` files with globals `vim`, `LazyVim`, `Snacks` allowed
+- **secrets**: Betterleaks on the git history and uncommitted changes. It finds keys and tokens, not
+  personal data like names or hostnames. False positives go to `.betterleaksignore`
+- **staged**: the same on staged changes only. Run by the pre-commit hook that `git/install.sh` installs
 
 Third-party and generated dirs (`deps/`, `plugins/`, `tmp/`, `.luarocks/`) are skipped. A missing linter
 skips its check locally but fails it in CI (`$CI` is set).

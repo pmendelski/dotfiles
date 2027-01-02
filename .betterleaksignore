@@ -1,0 +1,3 @@
+# Fingerprints of false positives (betterleaks --ignore-file)
+# https://git::@github.com, a placeholder in tpm and vim-plug, once vendored here
+e7ac0786668e0ff0f02b62bd04f45ff636fd82db63b1104601c975dc005f3a67

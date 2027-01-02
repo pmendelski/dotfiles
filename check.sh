@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Lint the repository. Runs every check, then prints a summary.
-# Usage: ./check.sh [shell|aliases|lua]...   (default: all)
+# Usage: ./check.sh [shell|aliases|lua|secrets|staged]...   (default: all but staged)
+# staged: secrets in staged changes only, for the pre-commit hook (git/hooks/pre-commit)
 # A missing linter skips its check locally and fails it in CI ($CI is set by GitHub Actions).
 set -uo pipefail
 
@@ -117,18 +118,46 @@ checkLua() {
   runCheck lua luacheck "${files[@]}" --globals vim LazyVim Snacks
 }
 
+# Secrets in the lines added by a git command (log -p or diff). Reading a diff instead of
+# files covers history, and leaves out ignored files. Nothing is sent to validate the secrets.
+scanSecrets() {
+  git "$@" --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ |
+    betterleaks stdin --git-diff --redact --no-banner --log-level=warn --ignore-file=.betterleaksignore
+}
+
+scanHistory() {
+  local status=0
+  scanSecrets log -p -m HEAD || status=1
+  scanSecrets diff HEAD || status=1
+  return "$status"
+}
+
+checkSecrets() {
+  echo -e "\n>>> Betterleaks: history and uncommitted changes"
+  hasCommand betterleaks secrets || return 0
+  runCheck secrets scanHistory
+}
+
+checkStaged() {
+  echo -e "\n>>> Betterleaks: staged changes"
+  hasCommand betterleaks staged || return 0
+  runCheck staged scanSecrets diff --cached
+}
+
 main() {
   cd "$ROOT" || exit 1
   local -a checks=("$@")
-  [ "${#checks[@]}" -gt 0 ] || checks=(shell aliases lua)
+  [ "${#checks[@]}" -gt 0 ] || checks=(shell aliases lua secrets)
   local check
   for check in "${checks[@]}"; do
     case "$check" in
     shell) checkShell ;;
     aliases) checkAliases ;;
     lua) checkLua ;;
+    secrets) checkSecrets ;;
+    staged) checkStaged ;;
     *)
-      echo "Unknown check: $check. Available: shell aliases lua" >&2
+      echo "Unknown check: $check. Available: shell aliases lua secrets staged" >&2
       exit 2
       ;;
     esac

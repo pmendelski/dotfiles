@@ -10,6 +10,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # scan the whole history for secrets
 
       - name: Skip duplicates and docs
         id: skip
@@ -28,6 +30,16 @@ jobs:
       - name: Install luacheck
         run: |
           luarocks install luacheck
+
+      - name: Install betterleaks
+        env:
+          VERSION: "2.0.3"
+          SHA256: "08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac"
+        run: |
+          file="betterleaks_${VERSION}_linux_x64.tar.gz"
+          curl -fsSLO --output-dir "$RUNNER_TEMP" "https://github.com/betterleaks/betterleaks/releases/download/v${VERSION}/$file"
+          echo "$SHA256  $RUNNER_TEMP/$file" | sha256sum -c -
+          sudo tar xf "$RUNNER_TEMP/$file" -C /usr/local/bin betterleaks
 
       - name: Check
         run: ./check.sh

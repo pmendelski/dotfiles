@@ -67,6 +67,7 @@ brew install git-delta
 brew install git-lfs
 brew install git-crypt
 brew install lazygit
+brew install betterleaks # secrets scanner, see git/hooks/pre-commit
 # Disable credential helper to enable multi-accounts
 # https://stackoverflow.com/questions/11067818
 git config --system --unset credential.helper

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Block commits that contain secrets: this repository is public.
+# Skip once, for a false positive: git commit --no-verify
+command -v betterleaks >/dev/null 2>&1 || exit 0
+output="$(./check.sh staged 2>&1)" && exit 0
+echo "$output" >&2
+exit 1
